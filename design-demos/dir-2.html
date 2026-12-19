@@ -1,0 +1,2504 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuestionFlow 方向二：空间制图与 Git 拓扑母线桌面</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Schibsted+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --sheet-bg: #F8F8F8;
+      --trunk-bg: #FFFFFF;
+      --branch-bg: #F9FBFF;
+      --hud-bg: rgba(255, 255, 255, 0.95);
+      --ink-1: #111827;
+      --ink-2: #334155;
+      --ink-3: #475569;
+      --line-soft: #CFD8E6;
+      --line-mid: #B6C3D6;
+      --cobalt: #1D4ED8;
+      --cobalt-deep: #1E3A8A;
+      --cobalt-tint: #EFF6FF;
+      --cobalt-border: #93C5FD;
+      --amber: #D97706;
+      --amber-deep: #78350F;
+      --amber-ink: #92400E;
+      --amber-tint: #FEF3C7;
+      --amber-soft: rgba(245, 158, 11, 0.22);
+      --amber-border: #F59E0B;
+      --font-head: "Schibsted Grotesk", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-body: "Noto Sans SC", "Schibsted Grotesk", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "JetBrains Mono", "Consolas", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--sheet-bg);
+      color: var(--ink-1);
+      font-family: var(--font-body);
+      font-size: 15px;
+      line-height: 1.68;
+      font-synthesis: none;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    button, input, textarea, select {
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--ink-1);
+    }
+
+    /* Full-bleed Spatial Drafting Workspace */
+    .workspace {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: var(--sheet-bg);
+      cursor: grab;
+      user-select: none;
+    }
+
+    .workspace.is-panning {
+      cursor: grabbing;
+    }
+
+    .workspace.is-lassoing {
+      cursor: crosshair;
+    }
+
+    /* SVG Crosshair Micro-Reticle Sheet Layer */
+    .reticle-sheet {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Transformable World Stage */
+    .world {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+      z-index: 2;
+    }
+
+    .bus-svg {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 6000px;
+      height: 4200px;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 1;
+    }
+
+    .nodes-layer {
+      position: relative;
+      z-index: 2;
+    }
+
+    /* Lasso Screen-Space Overlay */
+    .lasso-overlay {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 25;
+    }
+
+    /* Floating HUD Corner Pods (Allume / Muse Zero-Chrome Mechanism) */
+    .hud-pod {
+      position: fixed;
+      z-index: 20;
+      background-color: var(--hud-bg);
+      border: 1px solid var(--line-soft);
+      border-radius: 12px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+      backdrop-filter: blur(10px);
+    }
+
+    /* Top-Left HUD: Topic & Axis Switcher */
+    .hud-tl {
+      top: 14px;
+      left: 16px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: nowrap;
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-right: 12px;
+      border-right: 1px solid var(--line-soft);
+    }
+
+    .brand-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      background-color: var(--cobalt);
+      color: #FFFFFF;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-family: var(--font-head);
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--ink-1);
+      line-height: 1.2;
+    }
+
+    .topic-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .topic-select {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--line-soft);
+      background-color: #FFFFFF;
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--ink-1);
+      cursor: pointer;
+    }
+
+    .ghost-btn {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--line-soft);
+      background-color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+
+    .ghost-btn:hover {
+      border-color: var(--cobalt);
+      color: var(--cobalt-deep);
+      background-color: var(--cobalt-tint);
+    }
+
+    .axis-switch {
+      display: inline-flex;
+      background-color: #EEF2F8;
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid #DCE4F0;
+      gap: 2px;
+    }
+
+    .axis-btn {
+      height: 28px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+
+    .axis-btn.is-active {
+      background-color: #FFFFFF;
+      color: var(--cobalt-deep);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+
+    /* Top-Right HUD: Signature Context Purity Meter & Host Dual Models */
+    .hud-tr {
+      top: 16px;
+      right: 16px;
+      width: 440px;
+      padding: 12px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .meter-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .meter-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink-1);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .purity-badge {
+      padding: 2px 8px;
+      border-radius: 5px;
+      background-color: var(--cobalt-tint);
+      border: 1px solid var(--cobalt-border);
+      color: var(--cobalt-deep);
+      font-size: 12.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meter-bar {
+      height: 9px;
+      width: 100%;
+      border-radius: 99px;
+      background-color: #E5ECF6;
+      overflow: hidden;
+      display: flex;
+      gap: 2px;
+    }
+
+    .meter-seg-trunk {
+      background-color: var(--cobalt);
+      height: 100%;
+      transition: width 0.3s ease;
+    }
+
+    .meter-seg-branch {
+      background: repeating-linear-gradient(
+        -45deg,
+        #F59E0B,
+        #F59E0B 5px,
+        #FCD34D 5px,
+        #FCD34D 10px
+      );
+      height: 100%;
+      transition: width 0.3s ease;
+    }
+
+    .meter-stats {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+
+    .stat-dot.cobalt {
+      background-color: var(--cobalt);
+    }
+
+    .stat-dot.amber {
+      background-color: var(--amber);
+    }
+
+    .model-slots {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding-top: 7px;
+      border-top: 1px solid #E6ECF5;
+    }
+
+    .slot-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background-color: #F5F8FC;
+      border: 1px solid #DCE4F0;
+      border-radius: 6px;
+      padding: 4px 8px;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .slot-tag {
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .slot-tag.trunk {
+      color: var(--cobalt-deep);
+    }
+
+    .slot-tag.branch {
+      color: var(--amber-deep);
+    }
+
+    .slot-select {
+      border: 0;
+      background: transparent;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-1);
+      cursor: pointer;
+      width: 100%;
+      min-width: 0;
+      outline: none;
+    }
+
+    /* Bottom-Left HUD: Gesture Legend & Camera Controls */
+    .hud-bl {
+      bottom: 16px;
+      left: 16px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .gesture-pills {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      font-weight: 500;
+    }
+
+    .key-cap {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background-color: #EEF2F8;
+      border: 1px solid #CFD8E6;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-1);
+      margin-right: 4px;
+    }
+
+    .key-cap.amber {
+      background-color: var(--amber-tint);
+      border-color: var(--amber-border);
+      color: var(--amber-deep);
+    }
+
+    .zoom-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding-left: 10px;
+      border-left: 1px solid var(--line-soft);
+    }
+
+    .zoom-btn {
+      height: 28px;
+      min-width: 28px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 1px solid var(--line-soft);
+      background-color: #FFFFFF;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink-1);
+      cursor: pointer;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .zoom-btn:hover {
+      border-color: var(--cobalt);
+      color: var(--cobalt);
+    }
+
+    /* Bottom-Right HUD: Schematic Minimap */
+    .hud-br {
+      bottom: 16px;
+      right: 16px;
+      width: 186px;
+      padding: 8px 10px;
+    }
+
+    .minimap-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-2);
+      margin-bottom: 5px;
+    }
+
+    .minimap-svg {
+      width: 100%;
+      height: 92px;
+      background-color: #F2F5FA;
+      border: 1px solid #DCE4F0;
+      border-radius: 6px;
+      display: block;
+      cursor: pointer;
+    }
+
+    /* Trunk Motherboard Cards */
+    .trunk-board {
+      position: absolute;
+      width: 500px;
+      background-color: var(--trunk-bg);
+      border: 1px solid var(--line-mid);
+      border-top: 3px solid var(--cobalt);
+      border-radius: 8px;
+      padding: 18px 20px 16px;
+      user-select: text;
+      cursor: default;
+    }
+
+    .board-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      cursor: grab;
+      user-select: none;
+    }
+
+    .coord-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 5px;
+      background-color: var(--cobalt-tint);
+      border: 1px solid var(--cobalt-border);
+      color: var(--cobalt-deep);
+      font-family: var(--font-mono);
+      font-size: 14.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .model-tag {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-3);
+      background-color: #F3F6FB;
+      border: 1px solid #E1E8F2;
+      padding: 2px 8px;
+      border-radius: 5px;
+    }
+
+    /* Merge Intake Plaque inside Trunk Node */
+    .merge-plaque {
+      margin-bottom: 12px;
+      border: 1px solid var(--amber-border);
+      background-color: #FFFBEB;
+      border-radius: 6px;
+      padding: 8px 11px;
+    }
+
+    .merge-plaque-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .merge-plaque-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--amber-deep);
+    }
+
+    .merge-toggle-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--amber-ink);
+      text-decoration: underline;
+    }
+
+    .merge-digest {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed #F59E0B;
+      font-size: 14.5px;
+      color: var(--amber-deep);
+      line-height: 1.58;
+    }
+
+    .node-question {
+      margin: 0 0 11px;
+      font-family: var(--font-head);
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: var(--ink-1);
+    }
+
+    .node-answer {
+      font-size: 15px;
+      line-height: 1.72;
+      color: var(--ink-2);
+    }
+
+    .node-answer p {
+      margin: 0 0 10px;
+    }
+
+    .node-answer p:last-child {
+      margin-bottom: 0;
+    }
+
+    .code-snippet {
+      margin: 10px 0;
+      padding: 11px 13px;
+      background-color: #F4F7FB;
+      border: 1px solid #D5DFEE;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 14.5px;
+      line-height: 1.55;
+      color: #0F172A;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    /* Interactive Amber Keypoint Highlight */
+    .kp-mark {
+      display: inline;
+      padding: 1px 6px;
+      margin: 0 1px;
+      border-radius: 4px;
+      background-color: var(--amber-soft);
+      border-bottom: 2px solid var(--amber);
+      color: var(--ink-1);
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s, box-shadow 0.15s;
+    }
+
+    .kp-mark:hover {
+      background-color: #FDE68A;
+      box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.25);
+    }
+
+    .kp-count {
+      display: inline-block;
+      margin-left: 4px;
+      padding: 0 5px;
+      border-radius: 99px;
+      background-color: var(--amber);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.45;
+      vertical-align: baseline;
+    }
+
+    .board-footer {
+      margin-top: 13px;
+      padding-top: 10px;
+      border-top: 1px solid #E8EEF6;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      user-select: none;
+    }
+
+    .kp-hint {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      font-weight: 500;
+    }
+
+    .fork-trigger-btn {
+      height: 29px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid #D5DFEE;
+      background-color: #F8FAFE;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .fork-trigger-btn:hover {
+      border-color: var(--amber);
+      background-color: var(--amber-tint);
+      color: var(--amber-deep);
+    }
+
+    /* Inline Fork Composer inside Parent Node */
+    .inline-fork-box {
+      margin-top: 11px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background-color: #FFFBEB;
+      border: 1px solid var(--amber-border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .fork-box-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--amber-deep);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .fork-input-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .fork-input {
+      flex: 1;
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 5px;
+      border: 1px solid #F59E0B;
+      background-color: #FFFFFF;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .fork-submit-btn {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 5px;
+      border: 0;
+      background-color: #B45309;
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .fork-cancel-btn {
+      border: 0;
+      background: transparent;
+      color: var(--amber-deep);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Branch Pods (Side Exploration Micro-Nodes) */
+    .branch-pod {
+      position: absolute;
+      width: 346px;
+      background-color: var(--branch-bg);
+      border: 1px solid #C8D4E6;
+      border-radius: 6px;
+      padding: 13px 15px 12px;
+      user-select: text;
+      cursor: default;
+      transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+    }
+
+    .branch-pod.is-selected {
+      background-color: #FFFDF7;
+      border: 2px solid var(--amber);
+      box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.18);
+    }
+
+    .branch-pod.is-merged {
+      border-color: #E2B979;
+    }
+
+    .branch-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+      cursor: grab;
+      user-select: none;
+    }
+
+    .branch-coord {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+
+    .anchor-chip {
+      padding: 1px 7px;
+      border-radius: 4px;
+      background-color: var(--amber-tint);
+      border: 1px solid #FCD34D;
+      color: var(--amber-deep);
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .select-merge-btn {
+      height: 25px;
+      padding: 0 8px;
+      border-radius: 4px;
+      border: 1px solid #CBD5E1;
+      background-color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-2);
+      cursor: pointer;
+    }
+
+    .branch-pod.is-selected .select-merge-btn {
+      background-color: #B45309;
+      border-color: #B45309;
+      color: #FFFFFF;
+    }
+
+    .branch-q {
+      margin: 0 0 6px;
+      font-family: var(--font-head);
+      font-size: 15.5px;
+      font-weight: 700;
+      line-height: 1.42;
+      color: var(--ink-1);
+    }
+
+    .branch-a {
+      font-size: 14.5px;
+      line-height: 1.64;
+      color: var(--ink-2);
+    }
+
+    .branch-foot {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #E3EBF5;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-3);
+      user-select: none;
+    }
+
+    /* Pure Trunk Continuation Composer Card */
+    .trunk-composer {
+      position: absolute;
+      width: 500px;
+      background-color: #FFFFFF;
+      border: 1.5px dashed var(--cobalt-border);
+      border-top: 3px solid var(--cobalt);
+      border-radius: 8px;
+      padding: 15px 18px;
+      user-select: none;
+    }
+
+    .composer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .composer-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--cobalt-deep);
+    }
+
+    .composer-sub {
+      font-size: 12.5px;
+      color: var(--ink-3);
+    }
+
+    .composer-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .composer-input {
+      flex: 1;
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid var(--line-mid);
+      background-color: #F9FBFF;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .composer-input:focus {
+      border-color: var(--cobalt);
+      background-color: #FFFFFF;
+    }
+
+    .composer-send {
+      height: 38px;
+      padding: 0 15px;
+      border-radius: 6px;
+      border: 0;
+      background-color: var(--cobalt);
+      color: #FFFFFF;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .composer-send:hover {
+      background-color: var(--cobalt-deep);
+    }
+
+    /* Bottom-Center Floating Git Merge Dock */
+    .merge-dock {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      width: min(690px, calc(100vw - 32px));
+      background-color: #FFFFFF;
+      border: 2px solid var(--amber);
+      border-radius: 12px;
+      padding: 14px 18px;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .merge-dock[hidden] {
+      display: none !important;
+    }
+
+    .dock-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .dock-heading {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--amber-deep);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background-color: #FEF3C7;
+      padding: 2px;
+      border-radius: 6px;
+      border: 1px solid #F59E0B;
+      gap: 2px;
+    }
+
+    .mode-opt {
+      height: 26px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--amber-deep);
+      cursor: pointer;
+    }
+
+    .mode-opt.is-active {
+      background-color: #B45309;
+      color: #FFFFFF;
+    }
+
+    .dock-chips {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .dock-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 5px;
+      background-color: #FFFBEB;
+      border: 1px solid #F59E0B;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--amber-deep);
+    }
+
+    .chip-remove {
+      border: 0;
+      background: transparent;
+      color: var(--amber-deep);
+      font-weight: 800;
+      font-size: 13px;
+      padding: 0 2px;
+      cursor: pointer;
+    }
+
+    .dock-form {
+      display: flex;
+      gap: 8px;
+    }
+
+    .dock-input {
+      flex: 1;
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid #F59E0B;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .dock-merge-btn {
+      height: 38px;
+      padding: 0 16px;
+      border-radius: 6px;
+      border: 0;
+      background-color: #B45309;
+      color: #FFFFFF;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .dock-clear-btn {
+      height: 38px;
+      padding: 0 11px;
+      border-radius: 6px;
+      border: 1px solid var(--line-mid);
+      background-color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-2);
+      cursor: pointer;
+    }
+
+    @keyframes dashFlow {
+      to {
+        stroke-dashoffset: -20;
+      }
+    }
+
+    .merge-bus-line {
+      animation: dashFlow 1.4s linear infinite;
+    }
+
+    /* Mobile Responsive Topological Stream */
+    @media (max-width: 768px) {
+      html, body {
+        overflow-y: auto;
+        overflow-x: hidden;
+        height: auto;
+      }
+
+      .workspace {
+        height: auto;
+        min-height: 100vh;
+        overflow: visible;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        cursor: default;
+      }
+
+      .reticle-sheet,
+      .bus-svg,
+      .hud-bl,
+      .hud-br {
+        display: none !important;
+      }
+
+      .hud-pod {
+        position: static;
+        max-width: 100%;
+        width: 100%;
+      }
+
+      .hud-tl {
+        flex-wrap: wrap;
+      }
+
+      .topic-group {
+        width: 100%;
+      }
+
+      .topic-select {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .world {
+        position: static;
+        transform: none !important;
+        width: 100%;
+      }
+
+      .nodes-layer {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .trunk-board,
+      .branch-pod,
+      .trunk-composer {
+        position: static !important;
+        width: 100% !important;
+      }
+
+      .branch-pod {
+        margin-left: 14px;
+        width: calc(100% - 14px) !important;
+      }
+
+      .dock-form,
+      .composer-row {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="workspace" id="workspace">
+    <!-- Precision SVG Crosshair Micro-Reticle Drafting Sheet -->
+    <svg class="reticle-sheet" id="reticleSvg" aria-hidden="true">
+      <defs>
+        <pattern id="minorReticle" width="24" height="24" patternUnits="userSpaceOnUse">
+          <path d="M 12 9.5 L 12 14.5 M 9.5 12 L 14.5 12" stroke="#CBD5E1" stroke-width="1" />
+        </pattern>
+        <pattern id="majorGrid" width="120" height="120" patternUnits="userSpaceOnUse">
+          <rect width="120" height="120" fill="url(#minorReticle)" />
+          <path d="M 120 0 L 0 0 0 120" fill="none" stroke="#DCE4F0" stroke-width="1" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#majorGrid)" />
+    </svg>
+
+    <!-- Floating Top-Left HUD: Brand, Topic Switcher & Trunk Axis Toggle -->
+    <header class="hud-pod hud-tl">
+      <div class="brand-lockup">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path d="M3 3.5V12.5M3 7.5H8.5C9.6 7.5 10.5 8.4 10.5 9.5V12.5M10.5 4.5L13 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="3" cy="3.5" r="1.8" fill="#FFFFFF"/>
+            <circle cx="10.5" cy="12.5" r="1.8" fill="#FCD34D"/>
+          </svg>
+        </span>
+        <h1 class="brand-title">QuestionFlow</h1>
+      </div>
+
+      <div class="topic-group">
+        <select class="topic-select" id="topicSelect" aria-label="切换学习图纸">
+          <option value="recursion">课题：递归、调用栈与显式栈改写</option>
+          <option value="cache">课题：浏览器强缓存与协商缓存拓扑</option>
+        </select>
+        <button type="button" class="ghost-btn" id="newBoardBtn">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M7 2V12M2 7H12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          新建图纸
+        </button>
+      </div>
+
+      <div class="axis-switch" role="group" aria-label="主干排列方向">
+        <button type="button" class="axis-btn is-active" id="axisVerticalBtn" data-axis="vertical">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M4 2V12M4 5H10M4 9H10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+          竖轴主干
+        </button>
+        <button type="button" class="axis-btn" id="axisHorizontalBtn" data-axis="horizontal">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M2 4H12M5 4V10M9 4V10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+          横轴流水线
+        </button>
+      </div>
+    </header>
+
+    <!-- Floating Top-Right HUD: Context Purity Meter & Host Dual Model Slots -->
+    <aside class="hud-pod hud-tr" aria-label="上下文净重仪与模型分工">
+      <div class="hud-tr-head" style="display:none"></div>
+      <div class="meter-head">
+        <span class="meter-title">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="1.5" y="3" width="13" height="10" rx="2" stroke="#1D4ED8" stroke-width="1.6"/>
+            <path d="M5 8H11" stroke="#D97706" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          主线上下文净重仪
+        </span>
+        <span class="purity-badge" id="puritySavingBadge">主干减负 68%</span>
+      </div>
+
+      <div class="meter-bar" aria-hidden="true">
+        <div class="meter-seg-trunk" id="meterTrunkBar" style="width: 32%"></div>
+        <div class="meter-seg-branch" id="meterBranchBar" style="width: 68%"></div>
+      </div>
+
+      <div class="meter-stats">
+        <span><i class="stat-dot cobalt"></i><strong id="trunkTokText">主干净载 680 tok（2 轮）</strong></span>
+        <span><i class="stat-dot amber"></i><span id="branchTokText">已隔离旁路 1,420 tok（4 分支）</span></span>
+      </div>
+
+      <div class="model-slots">
+        <label class="slot-box">
+          <span class="slot-tag trunk">主干</span>
+          <select class="slot-select" id="trunkModelSelect">
+            <option value="MiniMax-M4">MiniMax-M4</option>
+            <option value="Claude-4.5-Sonnet">Claude-4.5-Sonnet</option>
+            <option value="DeepSeek-R2">DeepSeek-R2</option>
+          </select>
+        </label>
+        <label class="slot-box">
+          <span class="slot-tag branch">分支</span>
+          <select class="slot-select" id="branchModelSelect">
+            <option value="DeepSeek-V4.1-Flash">DeepSeek-V4.1-Flash</option>
+            <option value="MiniMax-M4-Mini">MiniMax-M4-Mini</option>
+          </select>
+        </label>
+      </div>
+    </aside>
+
+    <!-- Transformable Spatial Stage -->
+    <div class="world" id="world">
+      <svg class="bus-svg" id="busSvg" aria-hidden="true"></svg>
+      <div class="nodes-layer" id="nodesLayer"></div>
+    </div>
+
+    <!-- Right-Click Freehand Lasso Polygon Layer -->
+    <svg class="lasso-overlay" id="lassoOverlay" aria-hidden="true">
+      <polygon id="lassoPoly" points="" fill="rgba(245, 158, 11, 0.14)" stroke="#D97706" stroke-width="2" stroke-dasharray="6 4" hidden />
+    </svg>
+
+    <!-- Floating Bottom-Left HUD: Gesture Guide & Viewport Zoom -->
+    <footer class="hud-pod hud-bl">
+      <div class="gesture-pills">
+        <span><kbd class="key-cap">左键拖动</kbd>平移图纸 / 点琥珀色考点分叉</span>
+        <span><kbd class="key-cap amber">按住右键画圈</kbd>套索圈选分支并回主干</span>
+      </div>
+      <div class="zoom-controls">
+        <button type="button" class="zoom-btn" id="zoomOutBtn" aria-label="缩小图纸">-</button>
+        <button type="button" class="zoom-btn" id="zoomResetBtn">88%</button>
+        <button type="button" class="zoom-btn" id="zoomInBtn" aria-label="放大图纸">+</button>
+        <button type="button" class="zoom-btn" id="fitBoardBtn">全局定位</button>
+      </div>
+    </footer>
+
+    <!-- Floating Bottom-Right HUD: Live Topology Minimap -->
+    <aside class="hud-pod hud-br" aria-label="拓扑缩略雷达">
+      <div class="minimap-head">
+        <span>Git 拓扑雷达</span>
+        <span id="axisModeReadout">竖轴视图</span>
+      </div>
+      <svg class="minimap-svg" id="minimapSvg" viewBox="0 0 180 96"></svg>
+    </aside>
+
+    <!-- Floating Bottom-Center Git Merge Dock (Appears on Right-Click Lasso Selection) -->
+    <section class="merge-dock" id="mergeDock" hidden aria-label="Git Merge 分支收拢舱">
+      <div class="dock-top">
+        <div class="dock-heading">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="4" cy="3.5" r="2" stroke="#B45309" stroke-width="1.7"/>
+            <circle cx="12" cy="4.5" r="2" stroke="#B45309" stroke-width="1.7"/>
+            <circle cx="4" cy="12.5" r="2" stroke="#1D4ED8" stroke-width="1.7"/>
+            <path d="M4 5.5V10.5M12 6.5C12 9 8 9.5 4 10.5" stroke="#B45309" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+          <span id="dockCountLabel">已套索圈中 2 个旁路分支，准备并回下一主干节点</span>
+        </div>
+        <div class="mode-switch" role="group" aria-label="合并上下文模式">
+          <button type="button" class="mode-opt is-active" data-mode="squash" id="modeSquashBtn">Squash 浓缩要义</button>
+          <button type="button" class="mode-opt" data-mode="raw" id="modeRawBtn">原文完整拼接</button>
+        </div>
+      </div>
+
+      <div class="dock-chips" id="dockChips"></div>
+
+      <form class="dock-form" id="mergeForm">
+        <input
+          type="text"
+          class="dock-input"
+          id="mergePromptInput"
+          placeholder="输入合并后的下一主干问题（例如：结合已选分支结论，写出带深度熔断的树遍历模板）"
+        />
+        <button type="submit" class="dock-merge-btn">并入并推进主干</button>
+        <button type="button" class="dock-clear-btn" id="clearSelectionBtn">取消圈选</button>
+      </form>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      const INITIAL_BOARDS = {
+        recursion: {
+          title: "递归、调用栈与显式栈改写",
+          axis: "vertical",
+          nodes: [
+            {
+              id: "T1",
+              kind: "trunk",
+              coord: "TRUNK-1",
+              parentId: null,
+              model: "MiniMax-M4",
+              tokens: 320,
+              question: "什么是递归？为什么写不好就会触发栈溢出？",
+              paragraphs: [
+                "递归是函数在其定义内部直接或间接调用自身的求解机制。任何工程上可收敛的递归都必须同时满足两项铁律：明确的<kp>终止条件</kp>（Base Case），以及每一步都能严格缩小问题规模的<kp>递推关系</kp>。",
+                "每当一次递归调用发生，运行时并不会覆盖原函数，而是在线程私有的调用栈上压入一帧新的<kp>调用栈帧</kp>。如果缺失终止边界或递归层数超过栈区上限，连续堆积的栈帧会耗尽固定栈空间并触发<kp>栈溢出</kp>（Stack Overflow）。理论上<kp>尾递归优化</kp>可以复用当前栈帧将空间降为 O(1)，但强依赖宿主引擎是否实装。"
+              ],
+              code: "",
+              mergedFrom: [],
+              mergeMode: "squash",
+              mergeDigest: ""
+            },
+            {
+              id: "B1-A",
+              kind: "branch",
+              coord: "BR-1A",
+              parentId: "T1",
+              anchorKp: "调用栈帧",
+              model: "DeepSeek-V4.1-Flash",
+              tokens: 340,
+              question: "一帧调用栈内存里具体压入了哪些数据？",
+              paragraphs: [
+                "每次进入子调用时，CPU 与运行时会把三类核心现场压入该帧：函数执行完毕后跳回父调用指令位置的<kp>返回地址</kp>、实参副本以及当前层独享的<kp>局部变量隔离</kp>区，外加保存调用方寄存器状态的栈基址指针。"
+              ],
+              code: ""
+            },
+            {
+              id: "B1-A1",
+              kind: "branch",
+              coord: "BR-1A.1",
+              parentId: "B1-A",
+              anchorKp: "返回地址",
+              model: "DeepSeek-V4.1-Flash",
+              tokens: 390,
+              question: "函数 return 时栈帧怎么释放？需要垃圾回收器介入吗？",
+              paragraphs: [
+                "完全不需要 GC 介入。调用栈遵循严格的<kp>后进先出</kp>（LIFO）连续内存纪律：函数 return 时只需按返回地址跳回，并将 CPU 的<kp>栈顶指针</kp>（ESP/RSP）向高地址回退一帧偏移量，即以 O(1) 开销瞬时完成释放。"
+              ],
+              code: ""
+            },
+            {
+              id: "B1-B",
+              kind: "branch",
+              coord: "BR-1B",
+              parentId: "T1",
+              anchorKp: "终止条件",
+              model: "DeepSeek-V4.1-Flash",
+              tokens: 360,
+              question: "浮点数递归用 x === 0.0 做终止条件有什么隐患？",
+              paragraphs: [
+                "由于<kp>IEEE 754 精度舍入</kp>误差，诸如 0.1 连续递减可能得到 -1.38e-17 而直接跨过精确零点，导致终止判断永远失灵直至爆栈；工程上必须改用 Math.abs(x) < epsilon 的<kp>区间阈值守卫</kp>。"
+              ],
+              code: ""
+            },
+            {
+              id: "B1-C",
+              kind: "branch",
+              coord: "BR-1C",
+              parentId: "T1",
+              anchorKp: "尾递归优化",
+              model: "DeepSeek-V4.1-Flash",
+              tokens: 330,
+              question: "主流 JavaScript 引擎默认开启尾调用优化了吗？",
+              paragraphs: [
+                "尽管 ES6 规范写入了严格模式下的恰当尾调用（PTC），但目前仅有苹果 Safari 的 JavaScriptCore 默认生效；Chromium / Node.js 使用的<kp>V8 引擎未默认开启</kp>，理由是帧复用会抹除错误排查所需的真实<kp>调用堆栈轨迹</kp>。"
+              ],
+              code: ""
+            },
+            {
+              id: "T2",
+              kind: "trunk",
+              coord: "TRUNK-2",
+              parentId: "T1",
+              model: "MiniMax-M4",
+              tokens: 360,
+              question: "既然 V8 没有尾递归优化，工程里怎么把深递归安全改写成显式栈迭代？",
+              paragraphs: [
+                "核心思路是把受限于几 MB 线程栈的隐式调用，迁移到容量充裕的堆内存<kp>显式工作栈</kp>（Explicit Array Stack）：将每层所需的节点引用与阶段标记打包为<kp>状态帧封装</kp>对象，用 while 循环手动执行 push / pop，并加上<kp>迭代深度熔断</kp>守卫防止脏数据环路。"
+              ],
+              code: "function sumTreeSafe(root, maxDepth = 50000) {\n  const stack = [{ node: root, depth: 1 }];\n  let total = 0;\n  while (stack.length > 0) {\n    const { node, depth } = stack.pop(); // LIFO 模拟栈顶回退\n    if (!node || Math.abs(node.weight) < 1e-9) continue;\n    if (depth > maxDepth) throw new Error('触发深度熔断');\n    total += node.weight;\n    for (const child of node.children) {\n      stack.push({ node: child, depth: depth + 1 });\n    }\n  }\n  return total;\n}",
+              mergedFrom: ["B1-A1", "B1-B"],
+              mergeMode: "squash",
+              mergeDigest: "已浓缩并入 2 条分支结论：① 栈帧按 LIFO 移动栈顶指针释放，改写时可用数组 pop() 复刻后进先出顺序；② 连续数值边界严禁用精确相等，须采用 epsilon 区间阈值与最大深度守卫。"
+            }
+          ]
+        },
+        cache: {
+          title: "浏览器强缓存与协商缓存拓扑",
+          axis: "vertical",
+          nodes: [
+            {
+              id: "T1",
+              kind: "trunk",
+              coord: "TRUNK-1",
+              parentId: null,
+              model: "MiniMax-M4",
+              tokens: 290,
+              question: "浏览器请求静态资源时，强缓存和协商缓存的命中优先级是怎样的？",
+              paragraphs: [
+                "浏览器先在本地检查<kp>强缓存策略</kp>（由 Cache-Control 的 max-age 或 Expires 控制）：若未过期，直接从内存或磁盘读取并返回 200，全程零网络往返。",
+                "一旦强缓存过期，请求才会携带验证凭据进入<kp>协商缓存校验</kp>：优先发送 If-None-Match 比对内容摘要<kp>ETag 指纹</kp>，其次发送 If-Modified-Since 比对时间戳；若服务端判定未变更则返回空体 304 复用本地副本。"
+              ],
+              code: "",
+              mergedFrom: [],
+              mergeMode: "squash",
+              mergeDigest: ""
+            },
+            {
+              id: "B1-A",
+              kind: "branch",
+              coord: "BR-1A",
+              parentId: "T1",
+              anchorKp: "ETag 指纹",
+              model: "DeepSeek-V4.1-Flash",
+              tokens: 310,
+              question: "为什么有了 Last-Modified 还需要 ETag 指纹？",
+              paragraphs: [
+                "因为 Last-Modified 粒度仅到秒级：一秒内多次构建改写文件无法感知，且周期性重新生成但<kp>字节内容未变</kp>的文件会误触发全量重传，而基于哈希的<kp>弱校验 W/ETag</kp>能精准识别语义等价。"
+              ],
+              code: ""
+            }
+          ]
+        }
+      };
+
+      const state = {
+        boardKey: "recursion",
+        boards: JSON.parse(JSON.stringify(INITIAL_BOARDS)),
+        selectedIds: new Set(),
+        mergeMode: "squash",
+        openForkForId: null,
+        openForkKp: "",
+        expandedMerges: new Set(["T2"]),
+        camera: { x: 24, y: 158, scale: 0.8 },
+        boxes: new Map()
+      };
+
+      const workspace = document.getElementById("workspace");
+      const world = document.getElementById("world");
+      const busSvg = document.getElementById("busSvg");
+      const nodesLayer = document.getElementById("nodesLayer");
+      const reticleSvg = document.getElementById("reticleSvg");
+      const lassoPoly = document.getElementById("lassoPoly");
+      const mergeDock = document.getElementById("mergeDock");
+      const dockChips = document.getElementById("dockChips");
+      const dockCountLabel = document.getElementById("dockCountLabel");
+      const mergePromptInput = document.getElementById("mergePromptInput");
+      const minimapSvg = document.getElementById("minimapSvg");
+
+      function currentBoard() {
+        return state.boards[state.boardKey];
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function countForksForKp(parentId, kpText) {
+        return currentBoard().nodes.filter(
+          (n) => n.kind === "branch" && n.parentId === parentId && n.anchorKp === kpText
+        ).length;
+      }
+
+      function renderParagraphWithKp(nodeId, rawText) {
+        return escapeHtml(rawText).replace(
+          /&lt;kp&gt;(.*?)&lt;\/kp&gt;/g,
+          (_, kp) => {
+            const cnt = countForksForKp(nodeId, kp);
+            const badge = cnt > 0 ? `<span class="kp-count">${cnt}</span>` : "";
+            return `<span class="kp-mark" role="button" tabindex="0" data-kp-node="${escapeHtml(nodeId)}" data-kp="${escapeHtml(kp)}" title="点击针对「${escapeHtml(kp)}」分叉追问">${kp}${badge}</span>`;
+          }
+        );
+      }
+
+      function applyCamera() {
+        const { x, y, scale } = state.camera;
+        world.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+        document.getElementById("zoomResetBtn").textContent = `${Math.round(scale * 100)}%`;
+
+        const minor = document.getElementById("minorReticle");
+        const major = document.getElementById("majorGrid");
+        if (minor && major) {
+          minor.setAttribute("patternTransform", `translate(${x} ${y}) scale(${scale})`);
+          major.setAttribute("patternTransform", `translate(${x} ${y}) scale(${scale})`);
+        }
+        renderMinimap();
+      }
+
+      function updateTelemetry() {
+        const board = currentBoard();
+        const trunks = board.nodes.filter((n) => n.kind === "trunk");
+        const branches = board.nodes.filter((n) => n.kind === "branch");
+        const trunkTok = trunks.reduce((s, n) => s + (n.tokens || 300), 0);
+        const branchTok = branches.reduce((s, n) => s + (n.tokens || 320), 0);
+        const total = Math.max(1, trunkTok + branchTok);
+        const savedPct = Math.round((branchTok / total) * 100);
+        const trunkPct = Math.max(12, 100 - savedPct);
+
+        document.getElementById("puritySavingBadge").textContent = `主干减负 ${savedPct}%`;
+        document.getElementById("meterTrunkBar").style.width = `${trunkPct}%`;
+        document.getElementById("meterBranchBar").style.width = `${100 - trunkPct}%`;
+        document.getElementById("trunkTokText").textContent = `主干净载 ${trunkTok.toLocaleString()} tok（${trunks.length} 轮）`;
+        document.getElementById("branchTokText").textContent = `已隔离旁路 ${branchTok.toLocaleString()} tok（${branches.length} 分支）`;
+      }
+
+      function updateMergeDock() {
+        const board = currentBoard();
+        const selectedNodes = board.nodes.filter((n) => state.selectedIds.has(n.id) && n.kind === "branch");
+        if (selectedNodes.length === 0) {
+          mergeDock.hidden = true;
+          return;
+        }
+        mergeDock.hidden = false;
+        dockCountLabel.textContent = `已套索圈中 ${selectedNodes.length} 个旁路分支，准备并回下一主干节点`;
+        dockChips.innerHTML = selectedNodes
+          .map(
+            (n) => `<span class="dock-chip">
+              <span>${escapeHtml(n.coord)} · ${escapeHtml(n.anchorKp || "追问")}</span>
+              <button type="button" class="chip-remove" data-remove-id="${escapeHtml(n.id)}" aria-label="移除该分支">×</button>
+            </span>`
+          )
+          .join("");
+
+        document.getElementById("modeSquashBtn").classList.toggle("is-active", state.mergeMode === "squash");
+        document.getElementById("modeRawBtn").classList.toggle("is-active", state.mergeMode === "raw");
+      }
+
+      function renderNodesDom() {
+        const board = currentBoard();
+        const trunks = board.nodes.filter((n) => n.kind === "trunk");
+        const lastTrunk = trunks[trunks.length - 1];
+
+        const htmlParts = board.nodes.map((node) => {
+          const pHtml = node.paragraphs
+            .map((p) => `<p>${renderParagraphWithKp(node.id, p)}</p>`)
+            .join("");
+          const codeHtml = node.code
+            ? `<pre class="code-snippet"><code>${escapeHtml(node.code)}</code></pre>`
+            : "";
+
+          const forkBoxHtml =
+            state.openForkForId === node.id
+              ? `<div class="inline-fork-box" data-fork-box="${escapeHtml(node.id)}">
+                  <div class="fork-box-label">
+                    <span>分叉锚点：「${escapeHtml(state.openForkKp || "当前节点细化")}」</span>
+                    <button type="button" class="fork-cancel-btn" data-close-fork="1">收起</button>
+                  </div>
+                  <div class="fork-input-row">
+                    <input type="text" class="fork-input" id="activeForkInput" value="${escapeHtml(
+                      state.openForkKp
+                        ? `关于「${state.openForkKp}」，它在底层边界或工程实践中有什么关键细节？`
+                        : "围绕这一步，补充一个具体的边界追问？"
+                    )}" />
+                    <button type="button" class="fork-submit-btn" data-submit-fork="${escapeHtml(node.id)}">派生分支</button>
+                  </div>
+                </div>`
+              : "";
+
+          if (node.kind === "trunk") {
+            const hasMerge = node.mergedFrom && node.mergedFrom.length > 0;
+            const expanded = state.expandedMerges.has(node.id);
+            const mergeHtml = hasMerge
+              ? `<div class="merge-plaque">
+                  <div class="merge-plaque-bar" data-toggle-merge="${escapeHtml(node.id)}">
+                    <span class="merge-plaque-title">
+                      <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                        <path d="M3 2.5V11.5M11 3.5C11 6.8 7 7.5 3 9" stroke="#B45309" stroke-width="1.8" stroke-linecap="round"/>
+                      </svg>
+                      已合并 ${node.mergedFrom.length} 个分支结论 (${node.mergeMode === "raw" ? "原文拼接" : "Squash 浓缩"})
+                    </span>
+                    <span class="merge-toggle-label">${expanded ? "收起要义" : "查看要义"}</span>
+                  </div>
+                  ${expanded ? `<div class="merge-digest">${escapeHtml(node.mergeDigest)}</div>` : ""}
+                </div>`
+              : "";
+
+            return `<article class="trunk-board" data-node-id="${escapeHtml(node.id)}">
+              <div class="board-header" data-drag-handle="1">
+                <span class="coord-pill"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="#1D4ED8" stroke-width="1.8"/><circle cx="7" cy="7" r="1.8" fill="#1D4ED8"/></svg>${escapeHtml(node.coord)}</span>
+                <span class="model-tag">${escapeHtml(node.model)}</span>
+              </div>
+              ${mergeHtml}
+              <h2 class="node-question">${escapeHtml(node.question)}</h2>
+              <div class="node-answer">${pHtml}${codeHtml}</div>
+              ${forkBoxHtml}
+              <div class="board-footer">
+                <span class="kp-hint">点击琥珀色考点词即可隔离分叉，不污染主干</span>
+                <button type="button" class="fork-trigger-btn" data-open-fork="${escapeHtml(node.id)}">+ 分叉追问</button>
+              </div>
+            </article>`;
+          }
+
+          const isSelected = state.selectedIds.has(node.id);
+          const isMerged = board.nodes.some(
+            (t) => t.kind === "trunk" && t.mergedFrom && t.mergedFrom.includes(node.id)
+          );
+          return `<article class="branch-pod ${isSelected ? "is-selected" : ""} ${isMerged ? "is-merged" : ""}" data-node-id="${escapeHtml(node.id)}">
+            <div class="branch-head" data-drag-handle="1">
+              <span class="branch-coord">
+                <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 2.5V8.5C3 10 4.2 11 5.8 11H11" stroke="#D97706" stroke-width="1.8" stroke-linecap="round"/><circle cx="11" cy="11" r="2" fill="#D97706"/></svg>
+                <span>${escapeHtml(node.coord)}</span>
+                <span class="anchor-chip">${escapeHtml(node.anchorKp || "追问")}</span>
+              </span>
+              <button type="button" class="select-merge-btn" data-toggle-select="${escapeHtml(node.id)}">
+                ${isSelected ? "已圈选" : "选入合并"}
+              </button>
+            </div>
+            <h3 class="branch-q">${escapeHtml(node.question)}</h3>
+            <div class="branch-a">${pHtml}</div>
+            ${forkBoxHtml}
+            <div class="branch-foot">
+              <span>${escapeHtml(node.model)}</span>
+              <button type="button" class="fork-trigger-btn" data-open-fork="${escapeHtml(node.id)}">+ 继续追问</button>
+            </div>
+          </article>`;
+        });
+
+        htmlParts.push(`
+          <section class="trunk-composer" id="trunkComposer" data-parent-trunk="${escapeHtml(lastTrunk ? lastTrunk.id : "")}">
+            <div class="composer-head">
+              <span class="composer-title">推进下一主干节点（零旁路污染）</span>
+              <span class="composer-sub">仅携带纯净主干历史；如需并入分支请按住右键画圈</span>
+            </div>
+            <form class="composer-row" id="pureTrunkForm">
+              <input type="text" class="composer-input" id="pureTrunkInput" placeholder="继续沿主干提问（例如：如果树节点存在环引用，显式栈还需要配什么结构？）" />
+              <button type="submit" class="composer-send">纯净推进</button>
+            </form>
+          </section>
+        `);
+
+        nodesLayer.innerHTML = htmlParts.join("");
+      }
+
+      function computeAndApplyLayout() {
+        const isMobile = window.matchMedia("(max-width: 768px)").matches;
+        const board = currentBoard();
+        state.boxes.clear();
+        if (isMobile) {
+          busSvg.innerHTML = "";
+          return;
+        }
+
+        const elMap = new Map();
+        nodesLayer.querySelectorAll("[data-node-id]").forEach((el) => {
+          elMap.set(el.dataset.nodeId, el);
+        });
+        const composerEl = document.getElementById("trunkComposer");
+
+        const trunks = board.nodes.filter((n) => n.kind === "trunk");
+        const childrenOf = (pid) => board.nodes.filter((n) => n.kind === "branch" && n.parentId === pid);
+
+        if (board.axis === "vertical") {
+          const trunkX = 60;
+          const col1X = 636;
+          const col2X = 1036;
+          let cursorY = 40;
+
+          trunks.forEach((trunk) => {
+            const tEl = elMap.get(trunk.id);
+            const tH = tEl ? tEl.offsetHeight : 320;
+            const trunkY = cursorY;
+            state.boxes.set(trunk.id, { x: trunkX, y: trunkY, w: 500, h: tH, kind: "trunk" });
+
+            let branchCursorY = trunkY;
+            const l1List = childrenOf(trunk.id);
+            l1List.forEach((b1) => {
+              const b1El = elMap.get(b1.id);
+              const b1H = b1El ? b1El.offsetHeight : 190;
+              const b1Y = branchCursorY;
+              state.boxes.set(b1.id, { x: col1X, y: b1Y, w: 346, h: b1H, kind: "branch" });
+
+              let subY = b1Y;
+              const l2List = childrenOf(b1.id);
+              l2List.forEach((b2) => {
+                const b2El = elMap.get(b2.id);
+                const b2H = b2El ? b2El.offsetHeight : 185;
+                state.boxes.set(b2.id, { x: col2X, y: subY, w: 346, h: b2H, kind: "branch" });
+
+                const l3List = childrenOf(b2.id);
+                l3List.forEach((b3) => {
+                  subY += b2H + 16;
+                  const b3El = elMap.get(b3.id);
+                  const b3H = b3El ? b3El.offsetHeight : 180;
+                  state.boxes.set(b3.id, { x: col2X + 40, y: subY, w: 346, h: b3H, kind: "branch" });
+                });
+
+                subY += b2H + 20;
+              });
+
+              branchCursorY = Math.max(b1Y + b1H + 20, subY);
+            });
+
+            cursorY = Math.max(trunkY + tH + 64, branchCursorY + 34);
+          });
+
+          if (composerEl) {
+            const cH = composerEl.offsetHeight || 110;
+            state.boxes.set("__composer__", { x: trunkX, y: cursorY, w: 500, h: cH, kind: "composer" });
+            composerEl.style.left = `${trunkX}px`;
+            composerEl.style.top = `${cursorY}px`;
+          }
+        } else {
+          // Horizontal Pipeline Mode: Trunks flow Left -> Right along top rail; Branches drop below
+          let cursorX = 60;
+          const trunkY = 46;
+
+          trunks.forEach((trunk) => {
+            const tEl = elMap.get(trunk.id);
+            const tH = tEl ? tEl.offsetHeight : 320;
+            const trunkX = cursorX;
+            state.boxes.set(trunk.id, { x: trunkX, y: trunkY, w: 500, h: tH, kind: "trunk" });
+
+            const l1List = childrenOf(trunk.id);
+            let branchColX = trunkX;
+            const row1Y = trunkY + tH + 62;
+
+            l1List.forEach((b1) => {
+              const b1El = elMap.get(b1.id);
+              const b1H = b1El ? b1El.offsetHeight : 190;
+              state.boxes.set(b1.id, { x: branchColX, y: row1Y, w: 346, h: b1H, kind: "branch" });
+
+              let subY = row1Y + b1H + 28;
+              const l2List = childrenOf(b1.id);
+              l2List.forEach((b2) => {
+                const b2El = elMap.get(b2.id);
+                const b2H = b2El ? b2El.offsetHeight : 185;
+                state.boxes.set(b2.id, { x: branchColX + 24, y: subY, w: 346, h: b2H, kind: "branch" });
+                subY += b2H + 20;
+
+                childrenOf(b2.id).forEach((b3) => {
+                  const b3El = elMap.get(b3.id);
+                  const b3H = b3El ? b3El.offsetHeight : 180;
+                  state.boxes.set(b3.id, { x: branchColX + 44, y: subY, w: 346, h: b3H, kind: "branch" });
+                  subY += b3H + 20;
+                });
+              });
+
+              branchColX += 374;
+            });
+
+            cursorX = Math.max(trunkX + 580, branchColX + 40);
+          });
+
+          if (composerEl) {
+            const cH = composerEl.offsetHeight || 110;
+            state.boxes.set("__composer__", { x: cursorX, y: trunkY, w: 500, h: cH, kind: "composer" });
+            composerEl.style.left = `${cursorX}px`;
+            composerEl.style.top = `${trunkY}px`;
+          }
+        }
+
+        elMap.forEach((el, id) => {
+          const box = state.boxes.get(id);
+          if (box) {
+            el.style.left = `${box.x}px`;
+            el.style.top = `${box.y}px`;
+          }
+        });
+
+        drawOrthogonalBuses();
+        renderMinimap();
+      }
+
+      // Precision 12px-Rounded Orthogonal Bus Path Builder
+      function roundedOrthoPath(pts, radius = 12) {
+        if (pts.length < 2) return "";
+        let d = `M ${pts[0][0]} ${pts[0][1]}`;
+        for (let i = 1; i < pts.length - 1; i++) {
+          const [px, py] = pts[i - 1];
+          const [cx, cy] = pts[i];
+          const [nx, ny] = pts[i + 1];
+          const v1x = cx - px;
+          const v1y = cy - py;
+          const v2x = nx - cx;
+          const v2y = ny - cy;
+          const len1 = Math.hypot(v1x, v1y);
+          const len2 = Math.hypot(v2x, v2y);
+          if (len1 < 2 || len2 < 2) {
+            d += ` L ${cx} ${cy}`;
+            continue;
+          }
+          const r = Math.min(radius, len1 / 2, len2 / 2);
+          const sx = cx - (v1x / len1) * r;
+          const sy = cy - (v1y / len1) * r;
+          const ex = cx + (v2x / len2) * r;
+          const ey = cy + (v2y / len2) * r;
+          d += ` L ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+        }
+        const last = pts[pts.length - 1];
+        d += ` L ${last[0].toFixed(1)} ${last[1].toFixed(1)}`;
+        return d;
+      }
+
+      function drawOrthogonalBuses() {
+        const board = currentBoard();
+        const isVert = board.axis === "vertical";
+        const svgParts = [
+          `<defs>
+            <marker id="arrowCobalt" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+              <path d="M1,1 L7,4 L1,7 Z" fill="#1D4ED8" />
+            </marker>
+            <marker id="arrowAmber" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+              <path d="M1,1 L7,4 L1,7 Z" fill="#D97706" />
+            </marker>
+          </defs>`
+        ];
+
+        const trunks = board.nodes.filter((n) => n.kind === "trunk");
+
+        // 1. Cobalt Trunk Spine Bus
+        for (let i = 0; i < trunks.length - 1; i++) {
+          const a = state.boxes.get(trunks[i].id);
+          const b = state.boxes.get(trunks[i + 1].id);
+          if (!a || !b) continue;
+          const pts = isVert
+            ? [
+                [a.x + 64, a.y + a.h],
+                [b.x + 64, b.y]
+              ]
+            : [
+                [a.x + a.w, a.y + 44],
+                [b.x, b.y + 44]
+              ];
+          svgParts.push(
+            `<path d="${roundedOrthoPath(pts)}" fill="none" stroke="#1D4ED8" stroke-width="2.8" marker-end="url(#arrowCobalt)" />`,
+            `<circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="4.5" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="2.2" />`
+          );
+        }
+
+        // Trunk -> Composer Dashed Continuation Rail
+        if (trunks.length > 0 && state.boxes.has("__composer__")) {
+          const lastBox = state.boxes.get(trunks[trunks.length - 1].id);
+          const compBox = state.boxes.get("__composer__");
+          if (lastBox && compBox) {
+            const pts = isVert
+              ? [
+                  [lastBox.x + 64, lastBox.y + lastBox.h],
+                  [compBox.x + 64, compBox.y]
+                ]
+              : [
+                  [lastBox.x + lastBox.w, lastBox.y + 44],
+                  [compBox.x, compBox.y + 44]
+                ];
+            svgParts.push(
+              `<path d="${roundedOrthoPath(pts)}" fill="none" stroke="#93C5FD" stroke-width="2" stroke-dasharray="5 5" />`
+            );
+          }
+        }
+
+        // 2. Orthogonal Fork Buses (Parent -> Child Branch)
+        board.nodes
+          .filter((n) => n.kind === "branch")
+          .forEach((br) => {
+            const pBox = state.boxes.get(br.parentId);
+            const cBox = state.boxes.get(br.id);
+            if (!pBox || !cBox) return;
+
+            let pts;
+            if (isVert) {
+              const sx = pBox.x + pBox.w;
+              const sy = Math.min(pBox.y + pBox.h - 28, Math.max(pBox.y + 52, cBox.y + 34));
+              const ex = cBox.x;
+              const ey = cBox.y + 34;
+              const midX = sx + (ex - sx) * 0.46;
+              pts = [
+                [sx, sy],
+                [midX, sy],
+                [midX, ey],
+                [ex, ey]
+              ];
+            } else {
+              const sx = Math.min(pBox.x + pBox.w - 32, Math.max(pBox.x + 48, cBox.x + 42));
+              const sy = pBox.y + pBox.h;
+              const ex = cBox.x + 42;
+              const ey = cBox.y;
+              const midY = sy + (ey - sy) * 0.5;
+              pts = [
+                [sx, sy],
+                [sx, midY],
+                [ex, midY],
+                [ex, ey]
+              ];
+            }
+
+            const stroke = state.selectedIds.has(br.id) ? "#D97706" : "#64748B";
+            svgParts.push(
+              `<path d="${roundedOrthoPath(pts, 12)}" fill="none" stroke="${stroke}" stroke-width="1.8" />`,
+              `<circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="3.8" fill="#FFFFFF" stroke="${stroke}" stroke-width="1.8" />`,
+              `<circle cx="${pts[3][0]}" cy="${pts[3][1]}" r="3.8" fill="${stroke}" />`
+            );
+          });
+
+        // 3. Amber Git Cherry-Pick Merge Buses (Branch Pods -> Target Trunk Intake Port)
+        trunks.forEach((tr) => {
+          if (!tr.mergedFrom || tr.mergedFrom.length === 0) return;
+          const tBox = state.boxes.get(tr.id);
+          if (!tBox) return;
+
+          tr.mergedFrom.forEach((srcId, idx) => {
+            const sBox = state.boxes.get(srcId);
+            if (!sBox) return;
+
+            let pts;
+            if (isVert) {
+              const sx = sBox.x + 28 + idx * 14;
+              const sy = sBox.y + sBox.h;
+              const ex = tBox.x + tBox.w;
+              const ey = tBox.y + 46 + idx * 10;
+              const busY = Math.max(sy + 18, ey);
+              pts = [
+                [sx, sy],
+                [sx, busY],
+                [ex + 22, busY],
+                [ex + 22, ey],
+                [ex, ey]
+              ];
+              if (Math.abs(busY - ey) < 4) {
+                pts = [
+                  [sx, sy],
+                  [sx, ey],
+                  [ex, ey]
+                ];
+              }
+            } else {
+              const sx = sBox.x + sBox.w;
+              const sy = sBox.y + 36;
+              const ex = tBox.x + 36 + idx * 16;
+              const ey = tBox.y + tBox.h;
+              const busX = Math.min(ex, Math.max(sx + 20, ex));
+              pts = [
+                [sx, sy],
+                [busX, sy],
+                [ex, sy],
+                [ex, ey]
+              ];
+            }
+
+            svgParts.push(
+              `<path class="merge-bus-line" d="${roundedOrthoPath(pts, 12)}" fill="none" stroke="#D97706" stroke-width="2.1" stroke-dasharray="7 5" marker-end="url(#arrowAmber)" />`,
+              `<circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="4.2" fill="#FEF3C7" stroke="#D97706" stroke-width="2" />`,
+              `<circle cx="${pts[pts.length - 1][0]}" cy="${pts[pts.length - 1][1]}" r="4.8" fill="#D97706" stroke="#FFFFFF" stroke-width="1.5" />`
+            );
+          });
+        });
+
+        busSvg.innerHTML = svgParts.join("");
+      }
+
+      function renderMinimap() {
+        if (!minimapSvg || state.boxes.size === 0) return;
+        let maxX = 1200;
+        let maxY = 900;
+        state.boxes.forEach((b) => {
+          maxX = Math.max(maxX, b.x + b.w + 80);
+          maxY = Math.max(maxY, b.y + b.h + 80);
+        });
+        const sx = 172 / maxX;
+        const sy = 88 / maxY;
+        const k = Math.min(sx, sy);
+
+        const rects = [];
+        state.boxes.forEach((b, id) => {
+          if (id === "__composer__") return;
+          const isSel = state.selectedIds.has(id);
+          const fill = b.kind === "trunk" ? "#1D4ED8" : isSel ? "#D97706" : "#94A3B8";
+          rects.push(
+            `<rect x="${(4 + b.x * k).toFixed(1)}" y="${(4 + b.y * k).toFixed(1)}" width="${Math.max(8, b.w * k).toFixed(1)}" height="${Math.max(5, b.h * k).toFixed(1)}" rx="1.5" fill="${fill}" opacity="${b.kind === "trunk" ? "0.88" : "0.72"}" />`
+          );
+        });
+
+        const vx = (-state.camera.x / state.camera.scale) * k + 4;
+        const vy = (-state.camera.y / state.camera.scale) * k + 4;
+        const vw = (window.innerWidth / state.camera.scale) * k;
+        const vh = (window.innerHeight / state.camera.scale) * k;
+        rects.push(
+          `<rect x="${vx.toFixed(1)}" y="${vy.toFixed(1)}" width="${vw.toFixed(1)}" height="${vh.toFixed(1)}" fill="none" stroke="#111827" stroke-width="1.2" />`
+        );
+        minimapSvg.innerHTML = rects.join("");
+      }
+
+      function fullRender() {
+        const board = currentBoard();
+        document.getElementById("axisVerticalBtn").classList.toggle("is-active", board.axis === "vertical");
+        document.getElementById("axisHorizontalBtn").classList.toggle("is-active", board.axis === "horizontal");
+        document.getElementById("axisModeReadout").textContent = board.axis === "vertical" ? "竖轴视图" : "横轴流水线";
+
+        renderNodesDom();
+        computeAndApplyLayout();
+        updateTelemetry();
+        updateMergeDock();
+        applyCamera();
+      }
+
+      // Synthesize domain-accurate answers with streaming typewriter animation
+      function buildSmartBranchReply(kp, question) {
+        const cleanKp = kp || "核心边界";
+        return [
+          `针对「${cleanKp}」的旁路深挖：在运行时层面，它直接决定了每次状态跃迁是否具备确定性收敛保证。若省略<kp>${cleanKp}守卫断言</kp>，在高并发或深层嵌套输入下极易引发隐式资源放大；工程落地时建议配合<kp>单元测试边界快照</kp>做独立验证（本条追问已完全隔离在旁路，零占用主干上下文）。`
+        ];
+      }
+
+      function buildSmartTrunkReply(question, mergedNodes, mode) {
+        const hasMerge = mergedNodes.length > 0;
+        const intro = hasMerge
+          ? `已按 ${mode === "raw" ? "原文完整拼接" : "Squash 浓缩"} 方式吸收 ${mergedNodes.length} 个分支的关键约束（${mergedNodes.map((n) => n.anchorKp || n.coord).join("、")}），推进主干方案：`
+          : "沿纯净主干上下文继续推进（未混入任何旁路碎问答）：";
+        return {
+          paragraphs: [
+            `${intro}针对「${question}」，生产环境推荐采用**显式工作栈 + 访问集合去重 + 阈值熔断**的三段式架构。通过引入<kp>Visited 引用集合</kp>阻断图或脏树中的环路，再借助<kp>分批时间片让出</kp>（Chunked Yielding）避免长循环阻塞主线程事件循环。`
+          ],
+          code: "function traverseWithCycleGuard(root) {\n  const visited = new WeakSet();\n  const stack = [root];\n  while (stack.length) {\n    const cur = stack.pop();\n    if (!cur || visited.has(cur)) continue;\n    visited.add(cur);\n    stack.push(...(cur.children || []));\n  }\n}"
+        };
+      }
+
+      function streamNodeParagraph(nodeId, fullParagraph) {
+        const board = currentBoard();
+        const target = board.nodes.find((n) => n.id === nodeId);
+        if (!target) return;
+        const plainTokens = fullParagraph.match(/<kp>.*?<\/kp>|.{1,8}/g) || [fullParagraph];
+        let idx = 1;
+        target.paragraphs = [plainTokens.slice(0, idx).join("")];
+        fullRender();
+
+        const timer = setInterval(() => {
+          idx += 2;
+          if (idx >= plainTokens.length) {
+            target.paragraphs = [fullParagraph];
+            clearInterval(timer);
+            fullRender();
+            return;
+          }
+          target.paragraphs = [plainTokens.slice(0, idx).join("")];
+          fullRender();
+        }, 40);
+      }
+
+      // Event Delegation inside Nodes Layer
+      nodesLayer.addEventListener("click", (e) => {
+        const kpEl = e.target.closest("[data-kp]");
+        if (kpEl) {
+          e.stopPropagation();
+          state.openForkForId = kpEl.dataset.kpNode;
+          state.openForkKp = kpEl.dataset.kp;
+          fullRender();
+          const inp = document.getElementById("activeForkInput");
+          if (inp) {
+            inp.focus();
+            inp.select();
+          }
+          return;
+        }
+
+        const openForkBtn = e.target.closest("[data-open-fork]");
+        if (openForkBtn) {
+          state.openForkForId = openForkBtn.dataset.openFork;
+          state.openForkKp = "";
+          fullRender();
+          const inp = document.getElementById("activeForkInput");
+          if (inp) inp.focus();
+          return;
+        }
+
+        if (e.target.closest("[data-close-fork]")) {
+          state.openForkForId = null;
+          state.openForkKp = "";
+          fullRender();
+          return;
+        }
+
+        const submitForkBtn = e.target.closest("[data-submit-fork]");
+        if (submitForkBtn) {
+          const parentId = submitForkBtn.dataset.submitFork;
+          const inp = document.getElementById("activeForkInput");
+          const q = (inp && inp.value.trim()) || "请细讲这一处的底层边界机制？";
+          spawnBranchNode(parentId, state.openForkKp || "细节追问", q);
+          return;
+        }
+
+        const toggleSelBtn = e.target.closest("[data-toggle-select]");
+        if (toggleSelBtn) {
+          const id = toggleSelBtn.dataset.toggleSelect;
+          if (state.selectedIds.has(id)) state.selectedIds.delete(id);
+          else state.selectedIds.add(id);
+          fullRender();
+          return;
+        }
+
+        const toggleMergeEl = e.target.closest("[data-toggle-merge]");
+        if (toggleMergeEl) {
+          const id = toggleMergeEl.dataset.toggleMerge;
+          if (state.expandedMerges.has(id)) state.expandedMerges.delete(id);
+          else state.expandedMerges.add(id);
+          fullRender();
+        }
+      });
+
+      nodesLayer.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && e.target.id === "activeForkInput") {
+          e.preventDefault();
+          const box = e.target.closest("[data-fork-box]");
+          if (box) {
+            spawnBranchNode(box.dataset.forkBox, state.openForkKp || "细节追问", e.target.value.trim());
+          }
+        }
+      });
+
+      nodesLayer.addEventListener("submit", (e) => {
+        if (e.target.id === "pureTrunkForm") {
+          e.preventDefault();
+          const inp = document.getElementById("pureTrunkInput");
+          const q = (inp && inp.value.trim()) || "如果树节点存在环引用，显式栈还需要配什么去重结构？";
+          spawnTrunkNode(q, []);
+        }
+      });
+
+      function spawnBranchNode(parentId, anchorKp, question) {
+        const board = currentBoard();
+        const branchCount = board.nodes.filter((n) => n.kind === "branch").length + 1;
+        const newId = `B-NEW-${Date.now().toString(36).slice(-4)}`;
+        const model = document.getElementById("branchModelSelect").value;
+        const replyParagraphs = buildSmartBranchReply(anchorKp, question);
+
+        const newNode = {
+          id: newId,
+          kind: "branch",
+          coord: `BR-${branchCount + 1}`,
+          parentId,
+          anchorKp,
+          model,
+          tokens: 350,
+          question: question || `关于「${anchorKp}」的深入追问`,
+          paragraphs: [""],
+          code: ""
+        };
+
+        board.nodes.push(newNode);
+        state.openForkForId = null;
+        state.openForkKp = "";
+        streamNodeParagraph(newId, replyParagraphs[0]);
+      }
+
+      function spawnTrunkNode(question, mergedIds) {
+        const board = currentBoard();
+        const trunks = board.nodes.filter((n) => n.kind === "trunk");
+        const prevTrunk = trunks[trunks.length - 1];
+        const nextIdx = trunks.length + 1;
+        const newId = `T${nextIdx}`;
+        const model = document.getElementById("trunkModelSelect").value;
+        const mergedNodes = board.nodes.filter((n) => mergedIds.includes(n.id));
+        const reply = buildSmartTrunkReply(question, mergedNodes, state.mergeMode);
+
+        const digest =
+          mergedNodes.length > 0
+            ? state.mergeMode === "squash"
+              ? `已浓缩并入 ${mergedNodes.length} 个分支要义：${mergedNodes
+                  .map((n) => `【${n.coord} ${n.anchorKp || "追问"}】${n.paragraphs[0].replace(/<\/?kp>/g, "").slice(0, 46)}…`)
+                  .join("；")}`
+              : `已按原文完整拼入 ${mergedNodes.length} 个分支问答上下文（${mergedNodes.map((n) => n.coord).join(" + ")}）。`
+            : "";
+
+        board.nodes.push({
+          id: newId,
+          kind: "trunk",
+          coord: `TRUNK-${nextIdx}`,
+          parentId: prevTrunk ? prevTrunk.id : null,
+          model,
+          tokens: 370,
+          question,
+          paragraphs: [""],
+          code: reply.code,
+          mergedFrom: [...mergedIds],
+          mergeMode: state.mergeMode,
+          mergeDigest: digest
+        });
+
+        if (mergedIds.length > 0) {
+          state.expandedMerges.add(newId);
+        }
+        state.selectedIds.clear();
+        mergePromptInput.value = "";
+        streamNodeParagraph(newId, reply.paragraphs[0]);
+      }
+
+      // Left-Drag Pan & Right-Drag Freehand Lasso Circle-Selection
+      let panSession = null;
+      let lassoSession = null;
+
+      workspace.addEventListener("contextmenu", (e) => {
+        if (e.target.closest("input, textarea, select")) return;
+        e.preventDefault();
+      });
+
+      workspace.addEventListener("pointerdown", (e) => {
+        if (window.matchMedia("(max-width: 768px)").matches) return;
+        if (e.target.closest(".hud-pod, .merge-dock, button, input, textarea, select, .kp-mark")) {
+          return;
+        }
+
+        // Right mouse button (button === 2): Freehand Lasso Selection
+        if (e.button === 2) {
+          e.preventDefault();
+          const hitBranch = e.target.closest(".branch-pod");
+          lassoSession = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            moved: false,
+            hitBranchId: hitBranch ? hitBranch.dataset.nodeId : null,
+            baseSelected: new Set(state.selectedIds),
+            points: [[e.clientX, e.clientY]]
+          };
+          workspace.classList.add("is-lassoing");
+          try {
+            workspace.setPointerCapture(e.pointerId);
+          } catch (_) {}
+          return;
+        }
+
+        // Left mouse button (button === 0): Pan on empty sheet or card header drag handle
+        if (e.button === 0) {
+          const insideCardBody =
+            e.target.closest(".trunk-board, .branch-pod, .trunk-composer") &&
+            !e.target.closest("[data-drag-handle]");
+          if (insideCardBody) return;
+
+          panSession = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            origX: state.camera.x,
+            origY: state.camera.y
+          };
+          workspace.classList.add("is-panning");
+          try {
+            workspace.setPointerCapture(e.pointerId);
+          } catch (_) {}
+        }
+      });
+
+      workspace.addEventListener("pointermove", (e) => {
+        if (panSession && e.pointerId === panSession.pointerId) {
+          state.camera.x = panSession.origX + (e.clientX - panSession.startX);
+          state.camera.y = panSession.origY + (e.clientY - panSession.startY);
+          applyCamera();
+          return;
+        }
+
+        if (lassoSession && e.pointerId === lassoSession.pointerId) {
+          const dist = Math.hypot(e.clientX - lassoSession.startX, e.clientY - lassoSession.startY);
+          if (dist > 6) lassoSession.moved = true;
+          if (!lassoSession.moved) return;
+
+          lassoSession.points.push([e.clientX, e.clientY]);
+          lassoPoly.hidden = false;
+          lassoPoly.setAttribute(
+            "points",
+            lassoSession.points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ")
+          );
+
+          // Screen-space polygon / bounding intersection against branch pods
+          const nextSel = new Set();
+          nodesLayer.querySelectorAll(".branch-pod").forEach((podEl) => {
+            const r = podEl.getBoundingClientRect();
+            if (lassoHitsRect(lassoSession.points, r)) {
+              nextSel.add(podEl.dataset.nodeId);
+            }
+          });
+          state.selectedIds = nextSel;
+          nodesLayer.querySelectorAll(".branch-pod").forEach((podEl) => {
+            const on = state.selectedIds.has(podEl.dataset.nodeId);
+            podEl.classList.toggle("is-selected", on);
+            const btn = podEl.querySelector(".select-merge-btn");
+            if (btn) btn.textContent = on ? "已圈选" : "选入合并";
+          });
+          drawOrthogonalBuses();
+          updateMergeDock();
+        }
+      });
+
+      function pointInPolygon(px, py, poly) {
+        let inside = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const [xi, yi] = poly[i];
+          const [xj, yj] = poly[j];
+          const intersect = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-6) + xi;
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      }
+
+      function lassoHitsRect(pts, rect) {
+        if (pts.length < 3) return false;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const [x, y] of pts) {
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+        if (rect.right < minX || rect.left > maxX || rect.bottom < minY || rect.top > maxY) {
+          return false;
+        }
+        const samples = [
+          [rect.left + rect.width / 2, rect.top + rect.height / 2],
+          [rect.left + 18, rect.top + 18],
+          [rect.right - 18, rect.top + 18],
+          [rect.left + 18, rect.bottom - 18],
+          [rect.right - 18, rect.bottom - 18]
+        ];
+        if (samples.some(([sx, sy]) => pointInPolygon(sx, sy, pts))) return true;
+        return pts.some(([px, py]) => px >= rect.left && px <= rect.right && py >= rect.top && py <= rect.bottom);
+      }
+
+      function finishPointer(e) {
+        if (panSession && e.pointerId === panSession.pointerId) {
+          panSession = null;
+          workspace.classList.remove("is-panning");
+          try {
+            workspace.releasePointerCapture(e.pointerId);
+          } catch (_) {}
+        }
+        if (lassoSession && e.pointerId === lassoSession.pointerId) {
+          if (!lassoSession.moved && lassoSession.hitBranchId) {
+            const id = lassoSession.hitBranchId;
+            if (state.selectedIds.has(id)) state.selectedIds.delete(id);
+            else state.selectedIds.add(id);
+          }
+          lassoSession = null;
+          lassoPoly.hidden = true;
+          lassoPoly.setAttribute("points", "");
+          workspace.classList.remove("is-lassoing");
+          try {
+            workspace.releasePointerCapture(e.pointerId);
+          } catch (_) {}
+          fullRender();
+        }
+      }
+
+      workspace.addEventListener("pointerup", finishPointer);
+      workspace.addEventListener("pointercancel", finishPointer);
+
+      // Wheel Pan & Ctrl+Wheel Zoom
+      workspace.addEventListener(
+        "wheel",
+        (e) => {
+          if (window.matchMedia("(max-width: 768px)").matches) return;
+          if (e.target.closest(".hud-pod, .merge-dock")) return;
+          e.preventDefault();
+
+          if (e.ctrlKey || e.metaKey) {
+            const factor = e.deltaY < 0 ? 1.09 : 0.92;
+            const nextScale = Math.min(1.5, Math.max(0.48, state.camera.scale * factor));
+            const ratio = nextScale / state.camera.scale;
+            state.camera.x = e.clientX - (e.clientX - state.camera.x) * ratio;
+            state.camera.y = e.clientY - (e.clientY - state.camera.y) * ratio;
+            state.camera.scale = nextScale;
+          } else {
+            state.camera.x -= e.deltaX;
+            state.camera.y -= e.deltaY;
+          }
+          applyCamera();
+        },
+        { passive: false }
+      );
+
+      // HUD Controls Wiring
+      document.getElementById("axisVerticalBtn").addEventListener("click", () => {
+        currentBoard().axis = "vertical";
+        state.camera = { x: 24, y: 158, scale: 0.8 };
+        fullRender();
+      });
+
+      document.getElementById("axisHorizontalBtn").addEventListener("click", () => {
+        currentBoard().axis = "horizontal";
+        state.camera = { x: 24, y: 162, scale: 0.76 };
+        fullRender();
+      });
+
+      document.getElementById("topicSelect").addEventListener("change", (e) => {
+        state.boardKey = e.target.value;
+        state.selectedIds.clear();
+        state.openForkForId = null;
+        state.camera = { x: 36, y: 84, scale: 0.88 };
+        fullRender();
+      });
+
+      document.getElementById("newBoardBtn").addEventListener("click", () => {
+        const key = `custom_${Date.now().toString(36).slice(-4)}`;
+        const title = `空白学习图纸 ${Object.keys(state.boards).length - 1}`;
+        state.boards[key] = {
+          title,
+          axis: currentBoard().axis,
+          nodes: [
+            {
+              id: "T1",
+              kind: "trunk",
+              coord: "TRUNK-1",
+              parentId: null,
+              model: document.getElementById("trunkModelSelect").value,
+              tokens: 240,
+              question: "新图纸起点：为什么异步并发控制需要信号量或任务队列限流？",
+              paragraphs: [
+                "无限制并发 Promise.all 会瞬间打满底层连接池或触发上游服务的<kp>速率限制熔断</kp>，同时在堆内存中滞留大量待决上下文闭包。引入<kp>计数信号量</kp>与滑动并发窗口可将峰值水位稳定在安全阈值内。"
+              ],
+              code: "",
+              mergedFrom: [],
+              mergeMode: "squash",
+              mergeDigest: ""
+            }
+          ]
+        };
+        const sel = document.getElementById("topicSelect");
+        const opt = document.createElement("option");
+        opt.value = key;
+        opt.textContent = `课题：${title}`;
+        sel.appendChild(opt);
+        sel.value = key;
+        state.boardKey = key;
+        state.selectedIds.clear();
+        state.camera = { x: 48, y: 96, scale: 0.94 };
+        fullRender();
+      });
+
+      function zoomBy(factor) {
+        const cx = window.innerWidth / 2;
+        const cy = window.innerHeight / 2;
+        const nextScale = Math.min(1.5, Math.max(0.48, state.camera.scale * factor));
+        const ratio = nextScale / state.camera.scale;
+        state.camera.x = cx - (cx - state.camera.x) * ratio;
+        state.camera.y = cy - (cy - state.camera.y) * ratio;
+        state.camera.scale = nextScale;
+        applyCamera();
+      }
+
+      document.getElementById("zoomInBtn").addEventListener("click", () => zoomBy(1.12));
+      document.getElementById("zoomOutBtn").addEventListener("click", () => zoomBy(0.89));
+      document.getElementById("zoomResetBtn").addEventListener("click", () => {
+        state.camera.scale = 1;
+        applyCamera();
+      });
+      document.getElementById("fitBoardBtn").addEventListener("click", () => {
+        state.camera = currentBoard().axis === "vertical"
+          ? { x: 24, y: 158, scale: 0.8 }
+          : { x: 24, y: 162, scale: 0.76 };
+        applyCamera();
+      });
+
+      // Merge Dock Events
+      document.getElementById("modeSquashBtn").addEventListener("click", () => {
+        state.mergeMode = "squash";
+        updateMergeDock();
+      });
+      document.getElementById("modeRawBtn").addEventListener("click", () => {
+        state.mergeMode = "raw";
+        updateMergeDock();
+      });
+      document.getElementById("clearSelectionBtn").addEventListener("click", () => {
+        state.selectedIds.clear();
+        fullRender();
+      });
+      dockChips.addEventListener("click", (e) => {
+        const rm = e.target.closest("[data-remove-id]");
+        if (rm) {
+          state.selectedIds.delete(rm.dataset.removeId);
+          fullRender();
+        }
+      });
+      document.getElementById("mergeForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const ids = Array.from(state.selectedIds);
+        if (ids.length === 0) return;
+        const q =
+          mergePromptInput.value.trim() ||
+          "结合上述圈选分支的边界结论，给出一套带环检测与阈值守卫的生产级迭代模板？";
+        spawnTrunkNode(q, ids);
+      });
+
+      minimapSvg.addEventListener("click", (e) => {
+        const rect = minimapSvg.getBoundingClientRect();
+        const rx = (e.clientX - rect.left) / rect.width;
+        const ry = (e.clientY - rect.top) / rect.height;
+        state.camera.x = -(rx * 1300 - window.innerWidth * 0.42);
+        state.camera.y = -(ry * 950 - window.innerHeight * 0.42);
+        applyCamera();
+      });
+
+      window.addEventListener("resize", () => {
+        computeAndApplyLayout();
+      });
+
+      fullRender();
+    })();
+  </script>
+</body>
+</html>

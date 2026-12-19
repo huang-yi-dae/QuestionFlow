@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuestionFlow 方向五：Are.na 极简纯白多栏 Miller Columns</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FFFFFF;
+      --pane-alt: #FAFAFA;
+      --ink-1: #111111;
+      --ink-2: #333333;
+      --ink-3: #595959;
+      --rule: #E0E0E0;
+      --rule-strong: #111111;
+      --link-blue: #0000EE;
+      --link-tint: #F0F3FF;
+      --check-bg: #111111;
+      --font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "IBM Plex Mono", "Consolas", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg);
+      color: var(--ink-1);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.62;
+      font-synthesis: none;
+      overflow: hidden;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--ink-1);
+    }
+
+    /* Ultra-clean single-line Are.na top rule */
+    .topbar {
+      height: 48px;
+      border-bottom: 1px solid var(--rule-strong);
+      background-color: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      gap: 12px;
+    }
+
+    .tb-left, .tb-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink-1);
+      white-space: nowrap;
+    }
+
+    .path-crumb {
+      font-size: 13.5px;
+      color: var(--ink-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .axis-tabs {
+      display: inline-flex;
+      border: 1px solid var(--rule-strong);
+    }
+
+    .axis-tab {
+      height: 28px;
+      padding: 0 11px;
+      border: 0;
+      background-color: #FFFFFF;
+      color: var(--ink-1);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .axis-tab + .axis-tab {
+      border-left: 1px solid var(--rule-strong);
+    }
+
+    .axis-tab.active {
+      background-color: #111111;
+      color: #FFFFFF;
+    }
+
+    .model-meta {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      white-space: nowrap;
+    }
+
+    /* Miller Columns Container (Horizontal mode = side-by-side columns; Vertical mode = stacked tree bands) */
+    .miller-shell {
+      height: calc(100vh - 48px);
+      display: grid;
+      grid-template-columns: 1.18fr 0.96fr 0.86fr;
+      overflow: hidden;
+      background-color: var(--bg);
+    }
+
+    .miller-shell.mode-vertical {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto auto auto;
+      overflow-y: auto;
+      height: calc(100vh - 48px);
+    }
+
+    .col {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--rule);
+      min-height: 0;
+      min-width: 0;
+      background-color: var(--bg);
+    }
+
+    .miller-shell.mode-vertical .col {
+      border-right: 0;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .col:last-child {
+      border-right: 0;
+    }
+
+    .col-alt {
+      background-color: var(--pane-alt);
+    }
+
+    .col-head {
+      height: 38px;
+      flex: 0 0 38px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--rule);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+
+    .col-count {
+      color: var(--ink-3);
+      font-weight: 500;
+    }
+
+    .col-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px 110px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Extreme Restraint Blocks (Are.na 1px rules, 0px radius, zero shadow) */
+    .block {
+      border: 1px solid var(--rule);
+      background-color: #FFFFFF;
+      padding: 14px 16px;
+      cursor: pointer;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .block.active-parent {
+      border-color: var(--rule-strong);
+      box-shadow: inset 3px 0 0 #111111;
+    }
+
+    .block.is-checked {
+      border-color: var(--link-blue);
+      background-color: var(--link-tint);
+    }
+
+    .block-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 7px;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    .block-id {
+      font-family: var(--font-mono);
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .merge-tag {
+      border: 1px solid var(--link-blue);
+      color: var(--link-blue);
+      padding: 1px 6px;
+      font-size: 12px;
+      font-weight: 600;
+      background-color: #FFFFFF;
+    }
+
+    .block-q {
+      margin: 0 0 7px;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.44;
+      color: var(--ink-1);
+    }
+
+    .block-text {
+      font-size: 14.5px;
+      line-height: 1.68;
+      color: var(--ink-2);
+    }
+
+    .block-text p {
+      margin: 0 0 8px;
+    }
+
+    .block-text p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Classic Web Blue Keypoint Link (Are.na signature accent) */
+    .kp-link {
+      color: var(--link-blue);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+      font-weight: 500;
+      background: transparent;
+      border: 0;
+      padding: 0 1px;
+      font-size: inherit;
+    }
+
+    .kp-link:hover {
+      background-color: var(--link-tint);
+    }
+
+    .code-plain {
+      margin: 9px 0 0;
+      padding: 10px 12px;
+      border: 1px solid var(--rule);
+      background-color: #F7F7F7;
+      font-family: var(--font-mono);
+      font-size: 14.5px;
+      line-height: 1.5;
+      overflow-x: auto;
+      max-width: 100%;
+      white-space: pre;
+      color: #111111;
+    }
+
+    .block-foot {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #EFEFEF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    .btn-flat {
+      height: 26px;
+      padding: 0 9px;
+      border: 1px solid var(--rule);
+      background-color: #FFFFFF;
+      color: var(--ink-1);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-flat:hover {
+      border-color: var(--rule-strong);
+    }
+
+    .btn-flat.selected {
+      background-color: var(--link-blue);
+      border-color: var(--link-blue);
+      color: #FFFFFF;
+    }
+
+    .inline-composer {
+      margin-top: 9px;
+      padding-top: 9px;
+      border-top: 1px dashed var(--rule-strong);
+      display: flex;
+      gap: 6px;
+    }
+
+    .flat-input {
+      flex: 1;
+      height: 34px;
+      padding: 0 10px;
+      border: 1px solid var(--rule-strong);
+      background-color: #FFFFFF;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .btn-solid {
+      height: 34px;
+      padding: 0 13px;
+      border: 1px solid var(--rule-strong);
+      background-color: var(--rule-strong);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-solid.blue {
+      background-color: var(--link-blue);
+      border-color: var(--link-blue);
+    }
+
+    .merge-digest {
+      margin: 0 0 8px;
+      padding: 8px 10px;
+      border: 1px solid #C6D0FF;
+      background-color: var(--link-tint);
+      font-size: 14px;
+      color: #111111;
+    }
+
+    .empty-hint {
+      padding: 20px 14px;
+      border: 1px dashed var(--rule);
+      font-size: 13.5px;
+      color: var(--ink-3);
+    }
+
+    /* Sticky Bottom Pure Trunk Bar / Merge Dock */
+    .bottom-dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #FFFFFF;
+      border-top: 1px solid var(--rule-strong);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 30;
+    }
+
+    .bottom-dock.merge-active {
+      border-top: 2px solid var(--link-blue);
+      background-color: #F7F9FF;
+    }
+
+    .dock-form {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .sel-summary {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--link-blue);
+      white-space: nowrap;
+    }
+
+    @media (max-width: 768px) {
+      html, body { overflow-y: auto; overflow-x: hidden; height: auto; }
+      .model-meta, .path-crumb { display: none; }
+      .miller-shell {
+        height: auto;
+        grid-template-columns: minmax(0, 1fr);
+        overflow: visible;
+        width: 100%;
+      }
+      .col { border-right: 0; border-bottom: 1px solid var(--rule); width: 100%; }
+      .col-scroll { overflow: visible; padding: 12px; }
+      .bottom-dock { position: sticky; flex-direction: column; align-items: stretch; padding-bottom: 12px; }
+      .dock-form { flex-direction: column; align-items: stretch; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="tb-left">
+      <span class="brand">QuestionFlow</span>
+      <span class="path-crumb" id="pathCrumb">目录 / 递归、调用栈与显式栈改写 / 主线 1</span>
+    </div>
+    <div class="tb-right">
+      <span class="model-meta">主干 MiniMax-M4 / 追问 DeepSeek-V4.1-Flash</span>
+      <div class="axis-tabs" role="group" aria-label="分栏排布方向">
+        <button type="button" class="axis-tab active" id="modeHorizontal">横向分栏</button>
+        <button type="button" class="axis-tab" id="modeVertical">纵向堆叠</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="miller-shell" id="millerShell">
+    <section class="col">
+      <div class="col-head">
+        <span>第一栏 主线目录</span>
+        <span class="col-count" id="trunkCount">2 章</span>
+      </div>
+      <div class="col-scroll" id="colTrunk"></div>
+    </section>
+
+    <section class="col col-alt">
+      <div class="col-head">
+        <span id="l1Title">第二栏 一级追问</span>
+        <span class="col-count" id="l1Count">0 条</span>
+      </div>
+      <div class="col-scroll" id="colL1"></div>
+    </section>
+
+    <section class="col">
+      <div class="col-head">
+        <span id="l2Title">第三栏 二级深挖</span>
+        <span class="col-count" id="l2Count">0 条</span>
+      </div>
+      <div class="col-scroll" id="colL2"></div>
+    </section>
+  </main>
+
+  <footer class="bottom-dock" id="bottomDock">
+    <span class="sel-summary" id="dockStatus">纯净主线模式（未勾选追问）</span>
+    <form class="dock-form" id="dockForm">
+      <input type="text" class="flat-input" id="dockInput" placeholder="输入下一章主线问题（回车推进主线）" />
+      <button type="button" class="btn-flat" id="modeToggleBtn" hidden>模式：Squash</button>
+      <button type="button" class="btn-flat" id="clearCheckBtn" hidden>清空勾选</button>
+      <button type="submit" class="btn-solid" id="dockSubmitBtn">继续主线</button>
+    </form>
+  </footer>
+
+  <script>
+    (() => {
+      const state = {
+        layout: "horizontal",
+        activeTrunkId: "T1",
+        activeL1Id: "B1A",
+        selectedIds: new Set(),
+        mergeMode: "squash",
+        openForkId: null,
+        openForkKp: "",
+        nodes: [
+          {
+            id: "T1", kind: "trunk", depth: 0, codeId: "T1", parentId: null,
+            question: "什么是递归？为什么写不好就会触发栈溢出？",
+            paragraphs: [
+              "递归是函数直接或间接调用自身的求解方式，必须满足明确的<kp>终止条件</kp>与严格收敛的<kp>递推关系</kp>。",
+              "每次调用会在线程调用栈压入一帧新的<kp>调用栈帧</kp>；若深度失控会耗尽栈区触发<kp>栈溢出</kp>，理论上<kp>尾递归优化</kp>可以复用当前帧。"
+            ],
+            code: "", mergedFrom: [], mergeDigest: ""
+          },
+          {
+            id: "B1A", kind: "branch", depth: 1, codeId: "1A", parentId: "T1", anchorKp: "调用栈帧",
+            question: "一帧调用栈内存里具体压入了哪些数据？",
+            paragraphs: ["主要包括跳回父调用指令位置的<kp>返回地址</kp>、实参副本、当前层独享的<kp>局部变量隔离</kp>区以及栈基址指针。"]
+          },
+          {
+            id: "B1A1", kind: "branch", depth: 2, codeId: "1A.1", parentId: "B1A", anchorKp: "返回地址",
+            question: "函数 return 时栈帧怎么释放？需要 GC 吗？",
+            paragraphs: ["不需要 GC。调用栈严格遵守<kp>后进先出</kp>纪律，只需按偏移回退<kp>栈顶指针</kp>即可 O(1) 瞬时释放。"]
+          },
+          {
+            id: "B1B", kind: "branch", depth: 1, codeId: "1B", parentId: "T1", anchorKp: "终止条件",
+            question: "浮点数递归用 x === 0.0 做终止条件有什么隐患？",
+            paragraphs: ["由于<kp>IEEE 754 精度舍入</kp>误差，递减可能直接跨过零点引发无限递归，必须改用<kp>区间阈值守卫</kp>。"]
+          },
+          {
+            id: "B1C", kind: "branch", depth: 1, codeId: "1C", parentId: "T1", anchorKp: "尾递归优化",
+            question: "主流 JavaScript 引擎默认开启尾调用优化了吗？",
+            paragraphs: ["除 Safari JSC 外，<kp>V8 引擎未默认开启</kp>尾调用优化，因为栈帧复用会破坏错误调用栈轨迹。"]
+          },
+          {
+            id: "T2", kind: "trunk", depth: 0, codeId: "T2", parentId: "T1",
+            question: "既然 V8 没有尾递归优化，工程里怎么安全改写成显式栈迭代？",
+            paragraphs: [
+              "将隐式调用迁入堆内存的<kp>显式工作栈</kp>，通过<kp>状态帧封装</kp>保存阶段标记，并在主循环入口加上<kp>迭代深度熔断</kp>。"
+            ],
+            code: "function sumTreeSafe(root, maxDepth = 50000) {\n  const stack = [{ node: root, depth: 1 }];\n  let total = 0;\n  while (stack.length > 0) {\n    const { node, depth } = stack.pop();\n    if (depth > maxDepth) throw new Error('触发深度熔断');\n    total += node.weight;\n    for (const c of node.children) stack.push({ node: c, depth: depth + 1 });\n  }\n  return total;\n}",
+            mergedFrom: ["B1A1", "B1B"],
+            mergeDigest: "已并入 2 条追问（1A.1 / 1B）：LIFO 弹帧等价数组 pop()；连续数值边界须改用 epsilon 区间阈值与深度上限。"
+          }
+        ]
+      };
+
+      function esc(s) {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+
+      function renderKp(nodeId, text) {
+        return esc(text).replace(/&lt;kp&gt;(.*?)&lt;\/kp&gt;/g, (_, kp) =>
+          `<button type="button" class="kp-link" data-kp-node="${esc(nodeId)}" data-kp="${esc(kp)}">${kp}</button>`
+        );
+      }
+
+      function renderCard(n, opts = {}) {
+        const paras = n.paragraphs.map((p) => `<p>${renderKp(n.id, p)}</p>`).join("");
+        const code = n.code ? `<pre class="code-plain"><code>${esc(n.code)}</code></pre>` : "";
+        const isActiveParent = opts.isActiveParent ? "active-parent" : "";
+        const isChecked = state.selectedIds.has(n.id) ? "is-checked" : "";
+        const mergeBadge = n.mergedFrom && n.mergedFrom.length
+          ? `<span class="merge-tag">并入 ${n.mergedFrom.length} 条</span>`
+          : "";
+        const digest = n.mergeDigest ? `<div class="merge-digest">${esc(n.mergeDigest)}</div>` : "";
+        const forkBox = state.openForkId === n.id
+          ? `<div class="inline-composer" data-fork-wrap="${esc(n.id)}">
+              <input type="text" class="flat-input" id="forkInput" value="${esc(state.openForkKp ? `关于「${state.openForkKp}」的边界细节？` : "补充一个追问？")}" />
+              <button type="button" class="btn-solid blue" data-submit-fork="${esc(n.id)}">新增</button>
+              <button type="button" class="btn-flat" data-close-fork="1">取消</button>
+            </div>`
+          : "";
+
+        const actionRight = n.kind === "branch"
+          ? `<button type="button" class="btn-flat ${state.selectedIds.has(n.id) ? "selected" : ""}" data-check="${esc(n.id)}">${state.selectedIds.has(n.id) ? "已勾选合并" : "勾选合并"}</button>`
+          : `<button type="button" class="btn-flat" data-open-fork="${esc(n.id)}">+ 新增追问</button>`;
+
+        const subHint = n.kind === "trunk"
+          ? `下挂 ${state.nodes.filter((x) => x.parentId === n.id && x.kind === "branch").length} 条追问`
+          : `锚点「${esc(n.anchorKp || "追问")}」`;
+
+        return `<article class="block ${isActiveParent} ${isChecked}" data-card-id="${esc(n.id)}" data-card-kind="${n.kind}">
+          <div class="block-top">
+            <span class="block-id">${esc(n.codeId)}</span>
+            ${mergeBadge || `<span>${subHint}</span>`}
+          </div>
+          ${digest}
+          <h2 class="block-q">${esc(n.question)}</h2>
+          <div class="block-text">${paras}${code}</div>
+          ${forkBox}
+          <div class="block-foot">
+            <span>${n.kind === "trunk" ? "点击卡片查看对应追问栏" : "点击蓝链继续向右侧开栏"}</span>
+            <div style="display:flex;gap:6px">
+              ${n.kind === "branch" ? `<button type="button" class="btn-flat" data-open-fork="${esc(n.id)}">+ 追问</button>` : ""}
+              ${actionRight}
+            </div>
+          </div>
+        </article>`;
+      }
+
+      function render() {
+        document.getElementById("millerShell").classList.toggle("mode-vertical", state.layout === "vertical");
+        document.getElementById("modeHorizontal").classList.toggle("active", state.layout === "horizontal");
+        document.getElementById("modeVertical").classList.toggle("active", state.layout === "vertical");
+
+        const trunks = state.nodes.filter((n) => n.kind === "trunk");
+        const l1List = state.nodes.filter((n) => n.kind === "branch" && n.parentId === state.activeTrunkId);
+        const l2List = state.nodes.filter((n) => n.kind === "branch" && n.parentId === state.activeL1Id);
+
+        const activeTrunk = trunks.find((t) => t.id === state.activeTrunkId) || trunks[0];
+        const activeL1 = l1List.find((b) => b.id === state.activeL1Id);
+        document.getElementById("pathCrumb").textContent =
+          `目录 / 递归、调用栈与显式栈改写 / ${activeTrunk ? activeTrunk.codeId : "T1"}${activeL1 ? " / " + activeL1.codeId : ""}`;
+
+        document.getElementById("trunkCount").textContent = `${trunks.length} 章`;
+        document.getElementById("colTrunk").innerHTML = trunks
+          .map((t) => renderCard(t, { isActiveParent: t.id === state.activeTrunkId }))
+          .join("");
+
+        document.getElementById("l1Title").textContent = `第二栏 ${activeTrunk ? activeTrunk.codeId : ""} 的一级追问`;
+        document.getElementById("l1Count").textContent = `${l1List.length} 条`;
+        document.getElementById("colL1").innerHTML = l1List.length
+          ? l1List.map((b) => renderCard(b, { isActiveParent: b.id === state.activeL1Id })).join("")
+          : `<div class="empty-hint">该主线节点暂无追问。点击左侧蓝色考点词即可在此栏新建追问。</div>`;
+
+        document.getElementById("l2Title").textContent = activeL1 ? `第三栏 ${activeL1.codeId} 的二级深挖` : "第三栏 二级深挖";
+        document.getElementById("l2Count").textContent = `${l2List.length} 条`;
+        document.getElementById("colL2").innerHTML = l2List.length
+          ? l2List.map((b) => renderCard(b)).join("")
+          : `<div class="empty-hint">选中第二栏任一追问，或点击其中蓝色考点词，即可在此栏继续展开更深一层追问。</div>`;
+
+        // Dock state
+        const selCount = state.selectedIds.size;
+        const dock = document.getElementById("bottomDock");
+        dock.classList.toggle("merge-active", selCount > 0);
+        document.getElementById("dockStatus").textContent =
+          selCount > 0 ? `已勾选 ${selCount} 条追问，将合并写入下一主线章` : "纯净主线模式（未勾选追问）";
+        document.getElementById("dockSubmitBtn").textContent = selCount > 0 ? "合并且推进主线" : "继续主线";
+        document.getElementById("dockSubmitBtn").classList.toggle("blue", selCount > 0);
+        document.getElementById("modeToggleBtn").hidden = selCount === 0;
+        document.getElementById("modeToggleBtn").textContent = `模式：${state.mergeMode === "squash" ? "Squash" : "原文"}`;
+        document.getElementById("clearCheckBtn").hidden = selCount === 0;
+      }
+
+      function spawnBranch(parentId, kp, q) {
+        const parent = state.nodes.find((n) => n.id === parentId);
+        const isFromTrunk = parent && parent.kind === "trunk";
+        const newId = `B_${Date.now().toString(36).slice(-4)}`;
+        const count = state.nodes.filter((n) => n.parentId === parentId).length + 1;
+        state.nodes.push({
+          id: newId,
+          kind: "branch",
+          depth: isFromTrunk ? 1 : 2,
+          codeId: isFromTrunk ? `${parent.codeId}.${count}` : `${parent.codeId}.${count}`,
+          parentId,
+          anchorKp: kp || "细节追问",
+          question: q || `关于「${kp}」的进一步追问`,
+          paragraphs: [`围绕「${kp || "当前概念"}」在独立分栏展开补充：将枝节问答留在当前目录列，可确保第一栏主线始终紧致清晰。还可继续点击<kp>边界条件校验</kp>向下展开。`]
+        });
+        if (isFromTrunk) {
+          state.activeTrunkId = parentId;
+          state.activeL1Id = newId;
+        }
+        state.openForkId = null;
+        render();
+      }
+
+      document.body.addEventListener("click", (e) => {
+        const kp = e.target.closest("[data-kp]");
+        if (kp) { e.stopPropagation(); state.openForkId = kp.dataset.kpNode; state.openForkKp = kp.dataset.kp; render(); return; }
+        const of = e.target.closest("[data-open-fork]");
+        if (of) { e.stopPropagation(); state.openForkId = of.dataset.openFork; state.openForkKp = ""; render(); return; }
+        if (e.target.closest("[data-close-fork]")) { e.stopPropagation(); state.openForkId = null; render(); return; }
+        const sf = e.target.closest("[data-submit-fork]");
+        if (sf) {
+          e.stopPropagation();
+          const inp = document.getElementById("forkInput");
+          spawnBranch(sf.dataset.submitFork, state.openForkKp, inp ? inp.value.trim() : "");
+          return;
+        }
+        const chk = e.target.closest("[data-check]");
+        if (chk) {
+          e.stopPropagation();
+          const id = chk.dataset.check;
+          if (state.selectedIds.has(id)) state.selectedIds.delete(id); else state.selectedIds.add(id);
+          render();
+          return;
+        }
+        const card = e.target.closest("[data-card-id]");
+        if (card) {
+          const id = card.dataset.cardId;
+          const kind = card.dataset.cardKind;
+          if (kind === "trunk") {
+            state.activeTrunkId = id;
+            const firstChild = state.nodes.find((n) => n.kind === "branch" && n.parentId === id);
+            state.activeL1Id = firstChild ? firstChild.id : null;
+            render();
+          } else {
+            const node = state.nodes.find((n) => n.id === id);
+            if (node && node.depth === 1) {
+              state.activeL1Id = id;
+              render();
+            }
+          }
+        }
+      });
+
+      document.getElementById("modeHorizontal").addEventListener("click", () => { state.layout = "horizontal"; render(); });
+      document.getElementById("modeVertical").addEventListener("click", () => { state.layout = "vertical"; render(); });
+      document.getElementById("modeToggleBtn").addEventListener("click", () => {
+        state.mergeMode = state.mergeMode === "squash" ? "raw" : "squash";
+        render();
+      });
+      document.getElementById("clearCheckBtn").addEventListener("click", () => {
+        state.selectedIds.clear();
+        render();
+      });
+      document.getElementById("dockForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const inp = document.getElementById("dockInput");
+        const q = inp.value.trim() || "如果存在环引用，显式工作栈还需要配什么去重结构？";
+        const trunks = state.nodes.filter((n) => n.kind === "trunk");
+        const nextIdx = trunks.length + 1;
+        const merged = Array.from(state.selectedIds);
+        const newId = `T${nextIdx}`;
+        state.nodes.push({
+          id: newId,
+          kind: "trunk",
+          depth: 0,
+          codeId: `T${nextIdx}`,
+          parentId: trunks[trunks.length - 1].id,
+          question: q,
+          paragraphs: [
+            merged.length > 0
+              ? `已按 ${state.mergeMode === "squash" ? "Squash 提炼" : "原文拼入"} 吸收 ${merged.length} 条追问记录，推荐引入<kp>WeakSet 已访问集合</kp>与<kp>分批让出事件循环</kp>。`
+              : "沿纯净主线目录推进（未混入侧栏追问）：推荐引入<kp>WeakSet 已访问集合</kp>阻断图环路。"
+          ],
+          code: "",
+          mergedFrom: merged,
+          mergeDigest: merged.length > 0 ? `已合并 ${merged.length} 条右侧分栏追问结论。` : ""
+        });
+        state.activeTrunkId = newId;
+        state.activeL1Id = null;
+        state.selectedIds.clear();
+        inp.value = "";
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

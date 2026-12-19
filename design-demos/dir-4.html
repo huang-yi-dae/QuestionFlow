@@ -1,0 +1,1113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuestionFlow 方向四：杉浦康平时间距离知识星图</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --canvas-bg: #F3F5F2;
+      --ring-ink: rgba(15, 76, 92, 0.14);
+      --ring-accent: rgba(15, 76, 92, 0.24);
+      --surface: #FFFFFF;
+      --surface-soft: #F8FAF8;
+      --ink-1: #132024;
+      --ink-2: #2C3F45;
+      --ink-3: #465B62;
+      --line: #C7D4D6;
+      --petrol: #0F4C5C;
+      --petrol-deep: #093540;
+      --petrol-tint: #E7F1F3;
+      --ochre: #B45309;
+      --ochre-soft: #FEF3C7;
+      --ochre-ring: #D97706;
+      --moss: #1E6B52;
+      --moss-tint: #E6F4EE;
+      --font-head: "Syne", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "JetBrains Mono", "Consolas", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--canvas-bg);
+      color: var(--ink-1);
+      font-family: var(--font-body);
+      font-size: 15px;
+      line-height: 1.66;
+      font-synthesis: none;
+      overflow: hidden;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--ink-1);
+    }
+
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 52px;
+      background-color: rgba(255, 255, 255, 0.94);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(8px);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      gap: 10px;
+      overflow: hidden;
+    }
+
+    .tb-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-head);
+      font-weight: 800;
+      font-size: 15px;
+      color: var(--petrol-deep);
+      white-space: nowrap;
+    }
+
+    .topic-title {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--ink-1);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 220px;
+    }
+
+    .ring-legend {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--ink-3);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 99px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+
+    .axis-toggle {
+      display: inline-flex;
+      padding: 3px;
+      background-color: #E7ECEB;
+      border: 1px solid var(--line);
+      border-radius: 99px;
+      gap: 2px;
+    }
+
+    .axis-btn {
+      height: 26px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 99px;
+      background: transparent;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-2);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .axis-btn.active {
+      background-color: var(--petrol);
+      color: #FFFFFF;
+    }
+
+    .model-badge {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 99px;
+      border: 1px solid var(--line);
+      background-color: var(--surface);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .model-select {
+      border: 0;
+      background: transparent;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-1);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .gesture-chip {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 99px;
+      background-color: var(--ochre-soft);
+      border: 1px solid #F59E0B;
+      color: #78350F;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      white-space: nowrap;
+    }
+
+    /* Fullscreen Radial Atlas Stage */
+    .viewport {
+      position: fixed;
+      inset: 52px 0 0 0;
+      overflow: hidden;
+      background-color: var(--canvas-bg);
+      cursor: grab;
+      user-select: none;
+    }
+
+    .viewport.panning { cursor: grabbing; }
+    .viewport.lassoing { cursor: crosshair; }
+
+    .stage {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 2400px;
+      height: 1600px;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    .atlas-svg {
+      position: absolute;
+      inset: 0;
+      width: 2400px;
+      height: 1600px;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 1;
+    }
+
+    .nodes-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+    }
+
+    .lasso-svg {
+      position: fixed;
+      inset: 52px 0 0 0;
+      width: 100vw;
+      height: calc(100vh - 52px);
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    /* Concentric Trunk Node (Ring 0) */
+    .trunk-node {
+      position: absolute;
+      width: 440px;
+      background-color: var(--surface);
+      border: 2px solid var(--petrol);
+      border-radius: 16px;
+      padding: 16px 18px 14px;
+      user-select: text;
+      cursor: default;
+      box-shadow: 0 10px 26px rgba(15, 76, 92, 0.08);
+    }
+
+    .node-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      user-select: none;
+      cursor: grab;
+    }
+
+    .ring-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 9px;
+      border-radius: 99px;
+      background-color: var(--petrol);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .ring-pill.depth-1 {
+      background-color: var(--moss);
+    }
+
+    .ring-pill.depth-2 {
+      background-color: #9A3412;
+    }
+
+    .merge-seal {
+      padding: 2px 9px;
+      border-radius: 99px;
+      background-color: var(--ochre-soft);
+      border: 1px solid #F59E0B;
+      color: #78350F;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .merge-note {
+      margin: 0 0 9px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background-color: #FFFBEB;
+      border: 1px dashed #F59E0B;
+      font-size: 14px;
+      line-height: 1.55;
+      color: #78350F;
+    }
+
+    .node-q {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.42;
+      color: var(--ink-1);
+    }
+
+    .node-body {
+      font-size: 14.5px;
+      line-height: 1.66;
+      color: var(--ink-2);
+    }
+
+    .node-body p {
+      margin: 0 0 8px;
+    }
+
+    .node-body p:last-child {
+      margin-bottom: 0;
+    }
+
+    .kp-orbit {
+      display: inline;
+      padding: 1px 6px;
+      margin: 0 1px;
+      border-radius: 99px;
+      background-color: var(--petrol-tint);
+      border: 1px solid #88B8C4;
+      color: var(--petrol-deep);
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .kp-orbit:hover {
+      background-color: #CBE4EA;
+    }
+
+    .code-box {
+      margin: 9px 0 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background-color: #F3F7F7;
+      border: 1px solid #C8D6D8;
+      font-family: var(--font-mono);
+      font-size: 14.5px;
+      line-height: 1.5;
+      color: #0F172A;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .node-foot {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #E5ECEC;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--ink-3);
+      user-select: none;
+    }
+
+    .btn-mini {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 99px;
+      border: 1px solid var(--line);
+      background-color: var(--surface);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-1);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-mini:hover {
+      border-color: var(--petrol);
+      background-color: var(--petrol-tint);
+      color: var(--petrol-deep);
+    }
+
+    /* Orbital Satellite Branch Node (Ring 1 & Ring 2) */
+    .orbit-node {
+      position: absolute;
+      width: 300px;
+      background-color: var(--surface);
+      border: 1.5px solid #96B5B0;
+      border-radius: 14px;
+      padding: 12px 14px 11px;
+      user-select: text;
+      cursor: default;
+      box-shadow: 0 6px 18px rgba(15, 76, 92, 0.06);
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .orbit-node.depth-2 {
+      border-color: #D4B28C;
+      background-color: #FFFDF9;
+    }
+
+    .orbit-node.selected {
+      border: 2px solid var(--ochre-ring);
+      box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.2), 0 10px 24px rgba(180, 83, 9, 0.14);
+      transform: translateY(-2px);
+      z-index: 12;
+    }
+
+    .orbit-node.selected .btn-select {
+      background-color: var(--ochre);
+      border-color: var(--ochre);
+      color: #FFFFFF;
+    }
+
+    .orbit-q {
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: var(--ink-1);
+    }
+
+    .orbit-body {
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--ink-2);
+    }
+
+    /* Pure Continue Capsule on Trunk Axis */
+    .composer-node {
+      position: absolute;
+      width: 440px;
+      background-color: var(--surface);
+      border: 1.5px dashed var(--petrol);
+      border-radius: 16px;
+      padding: 13px 15px;
+    }
+
+    .composer-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .text-input {
+      flex: 1;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 99px;
+      border: 1px solid var(--line);
+      background-color: var(--surface-soft);
+      font-size: 14px;
+      outline: none;
+    }
+
+    .text-input:focus {
+      border-color: var(--petrol);
+      background-color: #FFFFFF;
+    }
+
+    .btn-primary {
+      height: 36px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 99px;
+      background-color: var(--petrol);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .inline-ask {
+      margin-top: 9px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      background-color: var(--moss-tint);
+      border: 1px solid #8CC6B2;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .inline-ask-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    /* Floating Bottom Zoom Bar */
+    .zoom-bar {
+      position: fixed;
+      left: 16px;
+      bottom: 16px;
+      z-index: 25;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 8px;
+      background-color: rgba(255, 255, 255, 0.94);
+      border: 1px solid var(--line);
+      border-radius: 99px;
+      box-shadow: 0 6px 18px rgba(15, 76, 92, 0.08);
+    }
+
+    .zbtn {
+      height: 26px;
+      min-width: 28px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 99px;
+      background: transparent;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink-1);
+      cursor: pointer;
+    }
+
+    .zbtn:hover {
+      background-color: var(--petrol-tint);
+      color: var(--petrol-deep);
+    }
+
+    /* Bottom Merge Dock */
+    .merge-dock {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      width: min(680px, calc(100vw - 32px));
+      background-color: #FFFFFF;
+      border: 2px solid var(--ochre-ring);
+      border-radius: 16px;
+      padding: 13px 16px;
+      box-shadow: 0 14px 34px rgba(15, 32, 36, 0.16);
+      z-index: 35;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .merge-dock[hidden] {
+      display: none !important;
+    }
+
+    .dock-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #78350F;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 99px;
+      background-color: var(--ochre-soft);
+      border: 1px solid #F59E0B;
+      color: #78350F;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .chip button {
+      border: 0;
+      background: transparent;
+      color: #78350F;
+      font-weight: 800;
+      cursor: pointer;
+      padding: 0 2px;
+    }
+
+    .btn-merge {
+      height: 36px;
+      padding: 0 15px;
+      border: 0;
+      border-radius: 99px;
+      background-color: var(--ochre);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 768px) {
+      html, body { overflow-y: auto; overflow-x: hidden; height: auto; }
+      .topbar { position: sticky; height: auto; flex-wrap: wrap; padding: 8px 12px; }
+      .ring-legend, .model-badge, .gesture-chip, .zoom-bar { display: none; }
+      .viewport { position: static; overflow: visible; padding: 12px; }
+      .stage { position: static; width: 100%; height: auto; transform: none !important; }
+      .atlas-svg { display: none; }
+      .nodes-layer { position: static; display: flex; flex-direction: column; gap: 12px; }
+      .trunk-node, .orbit-node, .composer-node { position: static !important; width: 100% !important; }
+      .orbit-node { margin-left: 12px; width: calc(100% - 12px) !important; }
+      .orbit-node.depth-2 { margin-left: 24px; width: calc(100% - 24px) !important; }
+      .composer-row { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="tb-group">
+      <span class="brand">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="6" stroke="#0F4C5C" stroke-width="1.6"/>
+          <circle cx="8" cy="8" r="2.2" fill="#0F4C5C"/>
+          <circle cx="13" cy="5" r="1.6" fill="#D97706"/>
+        </svg>
+        QuestionFlow
+      </span>
+      <h1 class="topic-title">递归、调用栈与显式栈改写</h1>
+      <span class="ring-legend">
+        <span><i class="legend-dot" style="background:#0F4C5C"></i>核心主轴</span>
+        <span><i class="legend-dot" style="background:#1E6B52"></i>一环追问</span>
+        <span><i class="legend-dot" style="background:#9A3412"></i>二环深挖</span>
+      </span>
+    </div>
+
+    <div class="tb-group">
+      <div class="axis-toggle" role="group" aria-label="时间主轴方向">
+        <button type="button" class="axis-btn active" id="axisVertical">纵轴星图</button>
+        <button type="button" class="axis-btn" id="axisHorizontal">横轴星轨</button>
+      </div>
+      <span class="model-badge">
+        主轴
+        <select class="model-select" id="trunkModel">
+          <option value="MiniMax-M4">MiniMax-M4</option>
+          <option value="Claude-4.5-Sonnet">Claude-4.5-Sonnet</option>
+        </select>
+      </span>
+      <span class="gesture-chip">左拖漫游 / 右圈收拢回轴</span>
+    </div>
+  </header>
+
+  <main class="viewport" id="viewport">
+    <div class="stage" id="stage">
+      <svg class="atlas-svg" id="atlasSvg" viewBox="0 0 2400 1600"></svg>
+      <div class="nodes-layer" id="nodesLayer"></div>
+    </div>
+  </main>
+
+  <svg class="lasso-svg" id="lassoSvg" aria-hidden="true">
+    <polygon id="lassoPoly" points="" fill="rgba(217, 119, 6, 0.14)" stroke="#D97706" stroke-width="2" stroke-dasharray="6 4" hidden />
+  </svg>
+
+  <div class="zoom-bar">
+    <button type="button" class="zbtn" id="zoomOut">-</button>
+    <button type="button" class="zbtn" id="zoomReset">76%</button>
+    <button type="button" class="zbtn" id="zoomIn">+</button>
+    <button type="button" class="zbtn" id="recenterBtn">回到星心</button>
+  </div>
+
+  <section class="merge-dock" id="mergeDock" hidden aria-label="星环收拢合并台">
+    <div class="dock-head">
+      <span id="dockTitle">已圈选 0 颗追问卫星，准备收拢回中央主轴</span>
+      <div class="axis-toggle">
+        <button type="button" class="axis-btn active" id="modeSquash">Squash 提炼</button>
+        <button type="button" class="axis-btn" id="modeRaw">原文拼入</button>
+      </div>
+    </div>
+    <div class="chips" id="dockChips"></div>
+    <form class="composer-row" id="mergeForm" style="margin-top:0">
+      <input type="text" class="text-input" id="mergeInput" placeholder="输入收拢后的下一阶段主轴问题，回车生成新主轴星核" />
+      <button type="submit" class="btn-merge">收拢并入主轴</button>
+      <button type="button" class="btn-mini" id="clearSelBtn" style="height:36px">清空</button>
+    </form>
+  </section>
+
+  <script>
+    (() => {
+      const state = {
+        axis: "vertical",
+        mergeMode: "squash",
+        selectedIds: new Set(),
+        expandedMerges: new Set(["T2"]),
+        openForkId: null,
+        openForkKp: "",
+        camera: { x: 40, y: 120, scale: 0.7 },
+        nodes: [
+          {
+            id: "T1", kind: "trunk", depth: 0, label: "主轴 1", parentId: null,
+            question: "什么是递归？为什么写不好就会触发栈溢出？",
+            paragraphs: [
+              "递归通过函数直接或间接调用自身拆解问题，必须具备明确的<kp>终止条件</kp>与严格收敛的<kp>递推关系</kp>。",
+              "每次自调用会在线程调用栈压入一帧新的<kp>调用栈帧</kp>；若层数失控会耗尽栈空间触发<kp>栈溢出</kp>，理论上<kp>尾递归优化</kp>可复用当前帧。"
+            ],
+            code: "", mergedFrom: [], mergeDigest: ""
+          },
+          {
+            id: "B1A", kind: "branch", depth: 1, label: "一环 1A", parentId: "T1", anchorKp: "调用栈帧",
+            question: "一帧调用栈里具体压入了哪些数据？",
+            paragraphs: ["主要包含跳回父调用的<kp>返回地址</kp>、实参副本、当前层独享的<kp>局部变量隔离</kp>区以及栈基址指针。"]
+          },
+          {
+            id: "B1A1", kind: "branch", depth: 2, label: "二环 1A.1", parentId: "B1A", anchorKp: "返回地址",
+            question: "return 时栈帧怎么释放？需要 GC 吗？",
+            paragraphs: ["无需 GC。调用栈严格遵守<kp>后进先出</kp>纪律，只需回退<kp>栈顶指针</kp>一帧偏移量即可 O(1) 瞬时释放。"]
+          },
+          {
+            id: "B1B", kind: "branch", depth: 1, label: "一环 1B", parentId: "T1", anchorKp: "终止条件",
+            question: "浮点数用 x === 0.0 做终止条件有什么隐患？",
+            paragraphs: ["<kp>IEEE 754 精度舍入</kp>误差会让递减直接跨过精确零点引发无限递归，必须改为<kp>区间阈值守卫</kp>。"]
+          },
+          {
+            id: "B1C", kind: "branch", depth: 1, label: "一环 1C", parentId: "T1", anchorKp: "尾递归优化",
+            question: "主流 JS 引擎默认开启尾调用优化了吗？",
+            paragraphs: ["目前除 Safari JSC 外，<kp>V8 引擎未默认开启</kp> TCO，因为帧复用会抹除线上排障所需的调用栈轨迹。"]
+          },
+          {
+            id: "T2", kind: "trunk", depth: 0, label: "主轴 2", parentId: "T1",
+            question: "既然 V8 没有尾递归优化，如何安全改写成显式栈迭代？",
+            paragraphs: [
+              "将隐式调用迁往堆内存的<kp>显式工作栈</kp>，通过<kp>状态帧封装</kp>保存节点与阶段游标，并在循环入口加装<kp>迭代深度熔断</kp>守卫。"
+            ],
+            code: "function sumTreeSafe(root, maxDepth = 50000) {\n  const stack = [{ node: root, depth: 1 }];\n  let total = 0;\n  while (stack.length > 0) {\n    const { node, depth } = stack.pop();\n    if (depth > maxDepth) throw new Error('深度熔断');\n    total += node.weight;\n    for (const c of node.children) stack.push({ node: c, depth: depth + 1 });\n  }\n  return total;\n}",
+            mergedFrom: ["B1A1", "B1B"],
+            mergeDigest: "已收拢 2 颗卫星结论：① 栈帧按 LIFO 移动栈顶指针释放，数组 pop() 可等价复刻；② 连续数值边界需采用 epsilon 区间阈值与深度上限。"
+          }
+        ]
+      };
+
+      const viewport = document.getElementById("viewport");
+      const stage = document.getElementById("stage");
+      const atlasSvg = document.getElementById("atlasSvg");
+      const nodesLayer = document.getElementById("nodesLayer");
+      const lassoPoly = document.getElementById("lassoPoly");
+      const mergeDock = document.getElementById("mergeDock");
+
+      function esc(s) {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+
+      function renderKp(nodeId, text) {
+        return esc(text).replace(/&lt;kp&gt;(.*?)&lt;\/kp&gt;/g, (_, kp) =>
+          `<span class="kp-orbit" data-kp-node="${esc(nodeId)}" data-kp="${esc(kp)}" role="button" tabindex="0">${kp}</span>`
+        );
+      }
+
+      function applyCamera() {
+        stage.style.transform = `translate(${state.camera.x}px, ${state.camera.y}px) scale(${state.camera.scale})`;
+        document.getElementById("zoomReset").textContent = `${Math.round(state.camera.scale * 100)}%`;
+      }
+
+      function updateDock() {
+        const picked = state.nodes.filter((n) => n.kind === "branch" && state.selectedIds.has(n.id));
+        if (picked.length === 0) {
+          mergeDock.hidden = true;
+          return;
+        }
+        mergeDock.hidden = false;
+        document.getElementById("dockTitle").textContent = `已圈选 ${picked.length} 颗追问卫星，准备收拢回中央主轴`;
+        document.getElementById("dockChips").innerHTML = picked
+          .map((n) => `<span class="chip">${esc(n.label)} (${esc(n.anchorKp || "追问")})<button type="button" data-rm="${esc(n.id)}">×</button></span>`)
+          .join("");
+        document.getElementById("modeSquash").classList.toggle("active", state.mergeMode === "squash");
+        document.getElementById("modeRaw").classList.toggle("active", state.mergeMode === "raw");
+      }
+
+      function computeCoords() {
+        const pos = new Map();
+        const trunks = state.nodes.filter((n) => n.kind === "trunk");
+        const childrenOf = (pid) => state.nodes.filter((n) => n.kind === "branch" && n.parentId === pid);
+
+        if (state.axis === "vertical") {
+          const cx = 920;
+          let y = 120;
+          trunks.forEach((tr) => {
+            const centerX = cx;
+            pos.set(tr.id, { x: centerX - 220, y, cx: centerX, cy: y + 120, w: 440 });
+
+            const l1 = childrenOf(tr.id);
+            const angles = [-42, 24, 178, 218, -142, 62];
+            l1.forEach((b, i) => {
+              const rad = ((angles[i % angles.length]) * Math.PI) / 180;
+              const bx = centerX + Math.cos(rad) * 440 - 150;
+              const by = y + 95 + Math.sin(rad) * 285 - 75;
+              pos.set(b.id, { x: bx, y: by, cx: bx + 150, cy: by + 75, w: 300 });
+
+              childrenOf(b.id).forEach((sub, j) => {
+                const sRad = ((angles[i % angles.length] + (j === 0 ? 14 : -14)) * Math.PI) / 180;
+                const sx = centerX + Math.cos(sRad) * 775 - 150;
+                const sy = y + 95 + Math.sin(sRad) * 335 - 70;
+                pos.set(sub.id, { x: sx, y: sy, cx: sx + 150, cy: sy + 70, w: 300 });
+              });
+            });
+            y += tr.code ? 520 : 410;
+          });
+          pos.set("__composer__", { x: cx - 220, y, cx, cy: y + 55, w: 440 });
+        } else {
+          // Horizontal Orbital Axis
+          let x = 320;
+          const cy = 460;
+          trunks.forEach((tr) => {
+            pos.set(tr.id, { x: x - 220, y: cy - 110, cx: x, cy, w: 440 });
+            const l1 = childrenOf(tr.id);
+            l1.forEach((b, i) => {
+              const row = i % 2 === 0 ? -1 : 1;
+              const bx = x - 150 + (i - 1) * 190;
+              const by = cy + row * 265 - 75;
+              pos.set(b.id, { x: bx, y: by, cx: bx + 150, cy: by + 75, w: 300 });
+              childrenOf(b.id).forEach((sub) => {
+                const sx = bx + 260;
+                const sy = by + row * 120;
+                pos.set(sub.id, { x: sx, y: sy, cx: sx + 150, cy: sy + 70, w: 300 });
+              });
+            });
+            x += 720;
+          });
+          pos.set("__composer__", { x: x - 220, y: cy - 60, cx: x, cy, w: 440 });
+        }
+        return pos;
+      }
+
+      function renderAll() {
+        document.getElementById("axisVertical").classList.toggle("active", state.axis === "vertical");
+        document.getElementById("axisHorizontal").classList.toggle("active", state.axis === "horizontal");
+        const isMobile = window.matchMedia("(max-width: 768px)").matches;
+        const pos = computeCoords();
+
+        // Render DOM Nodes
+        const html = state.nodes.map((n) => {
+          const p = pos.get(n.id) || { x: 40, y: 40 };
+          const styleAttr = isMobile ? "" : `style="left:${p.x}px;top:${p.y}px"`;
+          const paras = n.paragraphs.map((t) => `<p>${renderKp(n.id, t)}</p>`).join("");
+          const codeHtml = n.code ? `<pre class="code-box"><code>${esc(n.code)}</code></pre>` : "";
+          const forkBox = state.openForkId === n.id
+            ? `<div class="inline-ask" data-fork-wrap="${esc(n.id)}">
+                <div style="font-size:12px;font-weight:700;color:#0F4C5C;display:flex;justify-content:space-between">
+                  <span>从「${esc(state.openForkKp || "当前星核")}」向外派生一环卫星</span>
+                  <button type="button" class="btn-mini" data-close-fork="1" style="height:22px">收起</button>
+                </div>
+                <div class="inline-ask-row">
+                  <input type="text" class="text-input" id="forkInput" value="${esc(state.openForkKp ? `围绕「${state.openForkKp}」，再拆一层边界原理？` : "补充一个旁路深挖问题？")}" />
+                  <button type="button" class="btn-primary" data-submit-fork="${esc(n.id)}">派生</button>
+                </div>
+              </div>`
+            : "";
+
+          if (n.kind === "trunk") {
+            const hasMerge = n.mergedFrom && n.mergedFrom.length > 0;
+            const open = state.expandedMerges.has(n.id);
+            const mergeHtml = hasMerge
+              ? `<button type="button" class="merge-seal" data-toggle-merge="${esc(n.id)}">收拢 ${n.mergedFrom.length} 颗卫星</button>`
+              : "";
+            const digest = hasMerge && open ? `<div class="merge-note">${esc(n.mergeDigest)}</div>` : "";
+            return `<article class="trunk-node" data-node-id="${esc(n.id)}" ${styleAttr}>
+              <div class="node-head" data-drag="1">
+                <span class="ring-pill">${esc(n.label)}</span>
+                ${mergeHtml}
+              </div>
+              ${digest}
+              <h2 class="node-q">${esc(n.question)}</h2>
+              <div class="node-body">${paras}${codeHtml}</div>
+              ${forkBox}
+              <div class="node-foot">
+                <span>点击青色概念词向星环外派生追问</span>
+                <button type="button" class="btn-mini" data-open-fork="${esc(n.id)}">+ 派生追问</button>
+              </div>
+            </article>`;
+          }
+
+          const sel = state.selectedIds.has(n.id);
+          return `<article class="orbit-node depth-${n.depth} ${sel ? "selected" : ""}" data-node-id="${esc(n.id)}" ${styleAttr}>
+            <div class="node-head" data-drag="1">
+              <span class="ring-pill depth-${n.depth}">${esc(n.label)} ${esc(n.anchorKp || "追问")}</span>
+              <button type="button" class="btn-mini btn-select" data-sel="${esc(n.id)}">${sel ? "已圈选" : "圈入"}</button>
+            </div>
+            <h3 class="orbit-q">${esc(n.question)}</h3>
+            <div class="orbit-body">${paras}</div>
+            ${forkBox}
+            <div class="node-foot">
+              <span>${n.depth === 1 ? "距主轴 1 环" : "距主轴 2 环"}</span>
+              <button type="button" class="btn-mini" data-open-fork="${esc(n.id)}">+ 再挖一环</button>
+            </div>
+          </article>`;
+        });
+
+        const cp = pos.get("__composer__") || { x: 40, y: 40 };
+        html.push(`<section class="composer-node" ${isMobile ? "" : `style="left:${cp.x}px;top:${cp.y}px"`}>
+          <div style="font-size:13.5px;font-weight:700;color:#0F4C5C">沿时间主轴纯净续问（零旁路污染）</div>
+          <form class="composer-row" id="pureForm">
+            <input type="text" class="text-input" id="pureInput" placeholder="输入下一阶段主轴问题..." />
+            <button type="submit" class="btn-primary">推进主轴</button>
+          </form>
+        </section>`);
+
+        nodesLayer.innerHTML = html.join("");
+
+        // Render Concentric Rings & Orbital Connectors SVG
+        if (!isMobile) {
+          const trunks = state.nodes.filter((n) => n.kind === "trunk");
+          const parts = [];
+          if (state.axis === "vertical") {
+            const first = pos.get(trunks[0].id);
+            parts.push(
+              `<circle cx="${first.cx}" cy="${first.cy}" r="300" fill="none" stroke="rgba(15,76,92,0.12)" stroke-width="1.2" stroke-dasharray="6 6" />`,
+              `<circle cx="${first.cx}" cy="${first.cy}" r="430" fill="none" stroke="rgba(30,107,82,0.16)" stroke-width="1.4" />`,
+              `<circle cx="${first.cx}" cy="${first.cy}" r="740" fill="none" stroke="rgba(154,52,18,0.14)" stroke-width="1.3" stroke-dasharray="4 6" />`,
+              `<text x="${first.cx + 308}" y="${first.cy - 286}" fill="#0F4C5C" font-size="13" font-weight="600">一环 直接概念追问</text>`,
+              `<text x="${first.cx + 560}" y="${first.cy - 240}" fill="#9A3412" font-size="13" font-weight="600">二环 底层机制深挖</text>`,
+              `<line x1="${first.cx}" y1="40" x2="${first.cx}" y2="${cp.y + 40}" stroke="#0F4C5C" stroke-width="2.5" stroke-opacity="0.35" />`
+            );
+          } else {
+            parts.push(`<line x1="80" y1="460" x2="${cp.x + 260}" y2="460" stroke="#0F4C5C" stroke-width="2.5" stroke-opacity="0.35" />`);
+            trunks.forEach((tr) => {
+              const tp = pos.get(tr.id);
+              parts.push(`<circle cx="${tp.cx}" cy="${tp.cy}" r="265" fill="none" stroke="rgba(30,107,82,0.14)" stroke-width="1.2" stroke-dasharray="5 5" />`);
+            });
+          }
+
+          state.nodes.filter((n) => n.kind === "branch").forEach((b) => {
+            const p1 = pos.get(b.parentId);
+            const p2 = pos.get(b.id);
+            if (!p1 || !p2) return;
+            const col = state.selectedIds.has(b.id) ? "#D97706" : (b.depth === 1 ? "#1E6B52" : "#9A3412");
+            parts.push(`<line x1="${p1.cx}" y1="${p1.cy}" x2="${p2.cx}" y2="${p2.cy}" stroke="${col}" stroke-width="${state.selectedIds.has(b.id) ? 2.4 : 1.6}" stroke-opacity="0.7" />`);
+          });
+
+          trunks.forEach((tr) => {
+            if (!tr.mergedFrom) return;
+            const tp = pos.get(tr.id);
+            tr.mergedFrom.forEach((sid) => {
+              const sp = pos.get(sid);
+              if (!sp || !tp) return;
+              const mx = (sp.cx + tp.cx) / 2;
+              const my = (sp.cy + tp.cy) / 2 - 60;
+              parts.push(`<path d="M ${sp.cx} ${sp.cy} Q ${mx} ${my} ${tp.cx} ${tp.cy}" fill="none" stroke="#D97706" stroke-width="2" stroke-dasharray="6 5" />`);
+            });
+          });
+
+          atlasSvg.innerHTML = parts.join("");
+        } else {
+          atlasSvg.innerHTML = "";
+        }
+
+        updateDock();
+        applyCamera();
+      }
+
+      function spawnBranch(parentId, kp, q) {
+        const parent = state.nodes.find((n) => n.id === parentId);
+        const depth = parent ? Math.min(2, parent.depth + 1) : 1;
+        const count = state.nodes.filter((n) => n.kind === "branch").length + 1;
+        state.nodes.push({
+          id: `B_${Date.now().toString(36).slice(-4)}`,
+          kind: "branch",
+          depth,
+          label: `${depth === 1 ? "一环" : "二环"} ${count}`,
+          parentId,
+          anchorKp: kp || "概念追问",
+          question: q || `关于「${kp}」的深层追问`,
+          paragraphs: [`针对「${kp || "当前概念"}」的卫星补充：将其剥离在主轴外环单独推演，既保留完整因果链，又避免稀释中央主轴的清晰度。可继续派生<kp>边界异常演练</kp>。`]
+        });
+        state.openForkId = null;
+        renderAll();
+      }
+
+      function spawnTrunk(q, mergedIds) {
+        const trunks = state.nodes.filter((n) => n.kind === "trunk");
+        const nextIdx = trunks.length + 1;
+        const id = `T${nextIdx}`;
+        state.nodes.push({
+          id,
+          kind: "trunk",
+          depth: 0,
+          label: `主轴 ${nextIdx}`,
+          parentId: trunks[trunks.length - 1].id,
+          question: q,
+          paragraphs: [
+            mergedIds.length > 0
+              ? `已通过 ${state.mergeMode === "squash" ? "Squash 提炼" : "原文并入"} 吸收 ${mergedIds.length} 颗追问卫星，形成新的阶段结论：推荐采用<kp>显式状态标签</kp>与<kp>有界队列调度</kp>保障可维护性。`
+              : "沿纯净中央主轴继续推进（未混入任何外环追问）：建议引入<kp>Visited 去重集</kp>防止图结构环路无限展开。"
+          ],
+          code: "",
+          mergedFrom: [...mergedIds],
+          mergeDigest: mergedIds.length > 0 ? `已收拢 ${mergedIds.length} 颗外环追问卫星的关键结论。` : ""
+        });
+        if (mergedIds.length > 0) state.expandedMerges.add(id);
+        state.selectedIds.clear();
+        renderAll();
+      }
+
+      nodesLayer.addEventListener("click", (e) => {
+        const kp = e.target.closest("[data-kp]");
+        if (kp) { state.openForkId = kp.dataset.kpNode; state.openForkKp = kp.dataset.kp; renderAll(); return; }
+        const of = e.target.closest("[data-open-fork]");
+        if (of) { state.openForkId = of.dataset.openFork; state.openForkKp = ""; renderAll(); return; }
+        if (e.target.closest("[data-close-fork]")) { state.openForkId = null; renderAll(); return; }
+        const sf = e.target.closest("[data-submit-fork]");
+        if (sf) {
+          const inp = document.getElementById("forkInput");
+          spawnBranch(sf.dataset.submitFork, state.openForkKp, inp ? inp.value.trim() : "");
+          return;
+        }
+        const sel = e.target.closest("[data-sel]");
+        if (sel) {
+          const id = sel.dataset.sel;
+          if (state.selectedIds.has(id)) state.selectedIds.delete(id); else state.selectedIds.add(id);
+          renderAll();
+          return;
+        }
+        const tm = e.target.closest("[data-toggle-merge]");
+        if (tm) {
+          const id = tm.dataset.toggleMerge;
+          if (state.expandedMerges.has(id)) state.expandedMerges.delete(id); else state.expandedMerges.add(id);
+          renderAll();
+        }
+      });
+
+      nodesLayer.addEventListener("submit", (e) => {
+        if (e.target.id === "pureForm") {
+          e.preventDefault();
+          const inp = document.getElementById("pureInput");
+          spawnTrunk((inp && inp.value.trim()) || "如何防止树遍历中出现环引用导致的死循环？", []);
+        }
+      });
+
+      // Pan & Right-Click Lasso
+      let pan = null, lasso = null;
+      viewport.addEventListener("contextmenu", (e) => { if (!e.target.closest("input, textarea")) e.preventDefault(); });
+      viewport.addEventListener("pointerdown", (e) => {
+        if (window.matchMedia("(max-width: 768px)").matches) return;
+        if (e.target.closest("button, input, select, .kp-orbit")) return;
+        if (e.button === 2) {
+          e.preventDefault();
+          const hit = e.target.closest(".orbit-node");
+          lasso = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false, hitId: hit ? hit.dataset.nodeId : null, pts: [[e.clientX, e.clientY - 52]] };
+          viewport.classList.add("lassoing");
+          try { viewport.setPointerCapture(e.pointerId); } catch (_) {}
+          return;
+        }
+        if (e.button === 0 && (!e.target.closest(".trunk-node, .orbit-node, .composer-node") || e.target.closest("[data-drag]"))) {
+          pan = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: state.camera.x, oy: state.camera.y };
+          viewport.classList.add("panning");
+          try { viewport.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+      });
+      viewport.addEventListener("pointermove", (e) => {
+        if (pan && e.pointerId === pan.id) {
+          state.camera.x = pan.ox + (e.clientX - pan.sx);
+          state.camera.y = pan.oy + (e.clientY - pan.sy);
+          applyCamera();
+        }
+        if (lasso && e.pointerId === lasso.id) {
+          if (Math.hypot(e.clientX - lasso.sx, e.clientY - lasso.sy) > 6) lasso.moved = true;
+          if (!lasso.moved) return;
+          lasso.pts.push([e.clientX, e.clientY - 52]);
+          lassoPoly.hidden = false;
+          lassoPoly.setAttribute("points", lasso.pts.map(([x, y]) => `${x},${y}`).join(" "));
+          const xs = lasso.pts.map((p) => p[0]), ys = lasso.pts.map((p) => p[1]);
+          const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+          state.selectedIds.clear();
+          nodesLayer.querySelectorAll(".orbit-node").forEach((el) => {
+            const r = el.getBoundingClientRect();
+            const ry = r.top - 52, rb = r.bottom - 52;
+            if (!(r.right < minX || r.left > maxX || rb < minY || ry > maxY)) state.selectedIds.add(el.dataset.nodeId);
+          });
+          renderAll();
+        }
+      });
+      function endPtr(e) {
+        if (pan && e.pointerId === pan.id) { pan = null; viewport.classList.remove("panning"); }
+        if (lasso && e.pointerId === lasso.id) {
+          if (!lasso.moved && lasso.hitId) {
+            if (state.selectedIds.has(lasso.hitId)) state.selectedIds.delete(lasso.hitId);
+            else state.selectedIds.add(lasso.hitId);
+          }
+          lasso = null; lassoPoly.hidden = true; viewport.classList.remove("lassoing");
+          renderAll();
+        }
+      }
+      viewport.addEventListener("pointerup", endPtr);
+      viewport.addEventListener("pointercancel", endPtr);
+
+      document.getElementById("axisVertical").addEventListener("click", () => { state.axis = "vertical"; state.camera = { x: 40, y: 20, scale: 0.76 }; renderAll(); });
+      document.getElementById("axisHorizontal").addEventListener("click", () => { state.axis = "horizontal"; state.camera = { x: 40, y: 30, scale: 0.72 }; renderAll(); });
+      document.getElementById("zoomIn").addEventListener("click", () => { state.camera.scale = Math.min(1.4, state.camera.scale + 0.1); applyCamera(); });
+      document.getElementById("zoomOut").addEventListener("click", () => { state.camera.scale = Math.max(0.45, state.camera.scale - 0.1); applyCamera(); });
+      document.getElementById("zoomReset").addEventListener("click", () => { state.camera.scale = 1; applyCamera(); });
+      document.getElementById("recenterBtn").addEventListener("click", () => { state.camera = state.axis === "vertical" ? { x: 40, y: 20, scale: 0.76 } : { x: 40, y: 30, scale: 0.72 }; applyCamera(); });
+      document.getElementById("modeSquash").addEventListener("click", () => { state.mergeMode = "squash"; updateDock(); });
+      document.getElementById("modeRaw").addEventListener("click", () => { state.mergeMode = "raw"; updateDock(); });
+      document.getElementById("clearSelBtn").addEventListener("click", () => { state.selectedIds.clear(); renderAll(); });
+      document.getElementById("dockChips").addEventListener("click", (e) => { const rm = e.target.closest("[data-rm]"); if (rm) { state.selectedIds.delete(rm.dataset.rm); renderAll(); } });
+      document.getElementById("mergeForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const ids = Array.from(state.selectedIds);
+        if (!ids.length) return;
+        spawnTrunk(document.getElementById("mergeInput").value.trim() || "结合圈选卫星结论，给出带环检测的迭代模板", ids);
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "question-flow",
+  "version": "0.2.0",
+  "category": "Productivity",
+  "author": "huang-yi-dae",
+  "license": "MIT",
+  "displayName": {
+    "en": "QuestionFlow Branching Canvas",
+    "zh-CN": "QuestionFlow 分支对话画布"
+  },
+  "description": {
+    "en": "A branching learning canvas for MiniMax Code with inline keypoint highlighting, isolated side inquiries, right-click lasso Git-style merge, dual light themes, and switchable canvas/radial/columns views.",
+    "zh-CN": "面向深度学习的分支对话画布：主线自动划考点、旁路小节点复用上文追问不打乱主线、右键套索画圈并回主线，支持双亮色主题与拓扑/星图/多栏三种交互视图。"
+  },
+  "engines": {
+    "mcode": ">=3.1.20"
+  },
+  "icon": "icon.png"
+}

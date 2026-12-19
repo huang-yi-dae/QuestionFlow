@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-skin="blueprint" data-view="canvas">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QuestionFlow · 分支对话画布</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="qf-app" id="app">
+      <!-- Top Workspace Header -->
+      <header class="qf-topbar" role="banner">
+        <div class="qf-topbar-left">
+          <button
+            type="button"
+            class="qf-icon-btn"
+            id="btnToggleSidebar"
+            aria-label="展开或收起画布列表"
+            aria-expanded="true"
+            title="展开或收起画布列表"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+              <line x1="9" y1="4" x2="9" y2="20"></line>
+            </svg>
+          </button>
+
+          <div class="qf-brand">
+            <span class="qf-brand-dot" aria-hidden="true"></span>
+            <h1 class="qf-board-title" id="boardTitleText" title="点击重命名画布">QuestionFlow</h1>
+            <button
+              type="button"
+              class="qf-ghost-sm"
+              id="btnRenameBoard"
+              aria-label="重命名当前画布"
+              title="重命名当前画布"
+            >
+              改名
+            </button>
+          </div>
+
+          <div class="qf-stats-pill" id="statsSummary" role="status" aria-live="polite">
+            <span>主线 <b id="statTrunkCount">0</b></span>
+            <span class="qf-sep">·</span>
+            <span>小段 <b id="statBranchCount">0</b></span>
+          </div>
+        </div>
+
+        <!-- Center Interaction Tool Switch -->
+        <div class="qf-topbar-center" role="toolbar" aria-label="画布交互工具">
+          <div class="qf-segmented" role="group" aria-label="交互视图切换">
+            <button type="button" class="qf-seg-btn is-active" id="viewCanvas" data-view-mode="canvas" aria-pressed="true" title="无限拓扑画布（方向二/三交互）">拓扑</button>
+            <button type="button" class="qf-seg-btn" id="viewRadial" data-view-mode="radial" aria-pressed="false" title="知识星图（方向四交互：最新追问永远在最右侧，旧追问自动向左推移）">星图</button>
+            <button type="button" class="qf-seg-btn" id="viewColumns" data-view-mode="columns" aria-pressed="false" title="多栏目录（方向五交互：三栏级联扫读）">多栏</button>
+          </div>
+
+          <div class="qf-segmented" role="group" aria-label="主线排布方向">
+            <button type="button" class="qf-seg-btn is-active" id="dirVertical" data-trunk-dir="vertical" aria-pressed="true" title="竖排主线：从上到下延伸">竖排</button>
+            <button type="button" class="qf-seg-btn" id="dirHorizontal" data-trunk-dir="horizontal" aria-pressed="false" title="横排主线：从左到右延伸">横排</button>
+          </div>
+
+          <div class="qf-segmented" role="group" aria-label="主题风格切换">
+            <button type="button" class="qf-seg-btn is-active" id="skinBlueprint" data-skin-choice="blueprint" aria-pressed="true" title="空间制图主题（方向二）">制图</button>
+            <button type="button" class="qf-seg-btn" id="skinMarker" data-skin-choice="marker" aria-pressed="false" title="硬边便利贴主题（方向三）">硬边</button>
+          </div>
+
+          <div class="qf-segmented" role="group" aria-label="指针模式切换">
+            <button
+              type="button"
+              class="qf-seg-btn is-active"
+              id="toolPan"
+              data-tool="pan"
+              aria-pressed="true"
+              title="默认模式：左键拖动平移画布与点击考点，按住鼠标右键拖动即可随时手绘套索画圈合并"
+            >
+              <span>平移/右套索</span>
+            </button>
+            <button
+              type="button"
+              class="qf-seg-btn qf-seg-lasso"
+              id="toolLasso"
+              data-tool="lasso"
+              aria-pressed="false"
+              title="触控板辅助模式：切换后用左键也可直接画圈套索"
+            >
+              <span>左键套索</span>
+            </button>
+          </div>
+
+          <div class="qf-zoom-controls" role="group" aria-label="缩放与定位">
+            <button type="button" class="qf-icon-btn-sm" id="btnZoomOut" aria-label="缩小画布" title="缩小">－</button>
+            <button type="button" class="qf-zoom-readout" id="btnZoomReset" aria-label="重置缩放为 100%" title="点击重置 100%">100%</button>
+            <button type="button" class="qf-icon-btn-sm" id="btnZoomIn" aria-label="放大画布" title="放大">＋</button>
+            <button type="button" class="qf-ghost-sm" id="btnFocusTrunk" title="将视角对齐回主线">
+              聚焦主线
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Host Model Selectors -->
+        <div class="qf-topbar-right">
+          <label class="qf-model-picker" title="负责主线深度讲解与自动划考点的模型（与宿主模型同步）">
+            <span class="qf-model-tag trunk">主线</span>
+            <select id="selectTrunkModel" aria-label="选择主线模型">
+              <option value="">跟随宿主默认模型</option>
+            </select>
+          </label>
+
+          <label class="qf-model-picker" title="负责右侧旁路小节点快速答疑与 Squash 浓缩的模型">
+            <span class="qf-model-tag branch">小段</span>
+            <select id="selectBranchModel" aria-label="选择旁路小节点追问模型">
+              <option value="">同主线模型</option>
+            </select>
+          </label>
+
+          <button
+            type="button"
+            class="qf-secondary-btn"
+            id="btnPushToHost"
+            hidden
+            title="将当前画布主线核心结论追加到 MiniMax Code 聊天输入框"
+          >
+            推入主会话
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace Body -->
+      <div class="qf-workspace">
+        <!-- Collapsible Board List Sidebar -->
+        <aside class="qf-sidebar" id="sidebar" aria-label="学习画布列表">
+          <div class="qf-sidebar-actions">
+            <button type="button" class="qf-primary-btn qf-full-btn" id="btnNewBoard">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>新建学习画布</span>
+            </button>
+            <button type="button" class="qf-secondary-btn qf-icon-only" id="btnNewStarterBoard" title="新建一份预置示例画布体验功能" aria-label="新建示例画布">
+              示例
+            </button>
+          </div>
+
+          <div class="qf-sidebar-section-label">我的画布</div>
+          <ul class="qf-board-list" id="boardList" role="list"></ul>
+
+          <div class="qf-sidebar-guide">
+            <div class="qf-guide-title">操作速查</div>
+            <ul class="qf-guide-items">
+              <li><b>左键拖动 / 点击</b>：平移画布，点荧光考点派生追问小节点</li>
+              <li><b>右键拖动（套索）</b>：按住右键画圈框选小节点（或右键单击小卡），并回主线</li>
+              <li><b>直接往下问</b>：不圈选直接提问，忽略旁路细节保持主线干净</li>
+            </ul>
+          </div>
+        </aside>
+
+        <!-- Infinite Light Dot-Grid Canvas Viewport -->
+        <main class="qf-viewport" id="viewport" tabindex="0" aria-label="分支对话画布视口">
+          <!-- Connection Status / Toast Banner -->
+          <div class="qf-toast" id="toastBanner" role="status" aria-live="polite" hidden></div>
+
+          <!-- Transformable World Stage -->
+          <div class="qf-world" id="worldStage">
+            <!-- Guide Header Pill anchored above Main Trunk Spine -->
+            <div class="qf-spine-header" id="spineHeader">
+              <span class="qf-spine-dot"></span>
+              <span>主线知识脊柱（纯净上下文）</span>
+              <span class="qf-corridor-hint">右侧为隔离追问分支区 · 按住鼠标右键画圈并回主线 →</span>
+            </div>
+
+            <!-- SVG Edges Layer (Spine + Fork + Lasso Merge curves) -->
+            <svg class="qf-edges-svg" id="edgesSvg" aria-hidden="true">
+              <defs>
+                <marker id="arrowFork" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8 5 L 1 8.5 z" fill="#7A5AF5"></path>
+                </marker>
+                <marker id="arrowMerge" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7A5AF5"></path>
+                </marker>
+              </defs>
+              <g id="edgesGroup"></g>
+            </svg>
+
+            <!-- Cards Container -->
+            <div class="qf-nodes-layer" id="nodesLayer"></div>
+
+            <!-- Main Trunk Continuation Composer anchored at bottom of Spine -->
+            <section class="qf-trunk-composer" id="trunkComposer" aria-label="继续构建主线大节点">
+              <div class="qf-composer-head">
+                <div class="qf-composer-badge" id="composerModeBadge">
+                  <span class="qf-dot-indigo"></span>
+                  <span id="composerModeText">继续主线大节点（纯净推进 · 默认忽略右侧旁路小追问）</span>
+                </div>
+                <button
+                  type="button"
+                  class="qf-link-btn"
+                  id="btnSelectLatestBranches"
+                  hidden
+                >
+                  一键圈入上一节全部追问
+                </button>
+              </div>
+
+              <div class="qf-composer-merge-preview" id="composerMergePreview" hidden></div>
+
+              <form class="qf-composer-form" id="trunkForm">
+                <textarea
+                  id="trunkQuestionInput"
+                  class="qf-textarea"
+                  rows="2"
+                  placeholder="输入主线问题开始学习（例如：帮我讲讲什么是分布式 Raft 共识算法？）… 按 Enter 发送，Shift+Enter 换行"
+                  aria-label="主线提问输入框"
+                ></textarea>
+                <div class="qf-composer-footer">
+                  <span class="qf-composer-tip" id="composerFooterTip">AI 回复将自动划出核心考点，点击考点即可派生旁路小节点</span>
+                  <button type="submit" class="qf-primary-btn" id="btnSendTrunk">
+                    <span>构建主线节点</span>
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+
+          <!-- Screen-Space SVG Freehand Lasso Overlay -->
+          <svg class="qf-lasso-overlay" id="lassoOverlay" aria-hidden="true">
+            <polygon class="qf-lasso-poly" id="lassoPolygon" points=""></polygon>
+          </svg>
+
+          <!-- Miller Columns Directory View (Direction 5 interactive mode) -->
+          <div class="qf-columns-shell" id="columnsShell" hidden aria-label="多栏目录浏览视图">
+            <section class="qf-col">
+              <div class="qf-col-head"><span>第一栏 主线目录</span><span id="colTrunkCount">0 章</span></div>
+              <div class="qf-col-scroll" id="colTrunkList"></div>
+            </section>
+            <section class="qf-col qf-col-alt">
+              <div class="qf-col-head"><span id="colL1Title">第二栏 一级追问</span><span id="colL1Count">0 条</span></div>
+              <div class="qf-col-scroll" id="colL1List"></div>
+            </section>
+            <section class="qf-col">
+              <div class="qf-col-head"><span id="colL2Title">第三栏 二级深挖</span><span id="colL2Count">0 条</span></div>
+              <div class="qf-col-scroll" id="colL2List"></div>
+            </section>
+          </div>
+
+          <!-- Floating Git-Style Branch Merge Dock (Appears whenever >=1 branch nodes are circled) -->
+          <section
+            class="qf-merge-dock"
+            id="mergeDock"
+            role="region"
+            aria-label="将圈选的分支小节点合并回主线"
+            hidden
+          >
+            <div class="qf-merge-dock-top">
+              <div class="qf-merge-title">
+                <span class="qf-merge-icon" aria-hidden="true">⎇</span>
+                <span>已圈选 <b id="mergeCountNum">0</b> 个追问小段 · 准备并回主线</span>
+              </div>
+
+              <div class="qf-merge-mode-switch" role="group" aria-label="合并上下文策略">
+                <button
+                  type="button"
+                  class="qf-mode-pill is-on"
+                  id="btnMergeModeSquash"
+                  data-merge-mode="squash"
+                  aria-pressed="true"
+                  title="先将多个追问小对话浓缩提炼为精简认知要点，再带入主线（省 Token、重点更突出）"
+                >
+                  Squash 精简提炼
+                </button>
+                <button
+                  type="button"
+                  class="qf-mode-pill"
+                  id="btnMergeModeRaw"
+                  data-merge-mode="raw"
+                  aria-pressed="false"
+                  title="按拓扑脉络将所选小节点的完整问答拼接进下一轮主线上下文"
+                >
+                  原文完整拼接
+                </button>
+              </div>
+
+              <button type="button" class="qf-ghost-sm" id="btnClearSelection" aria-label="清空圈选并退回纯净主线">
+                清空选择
+              </button>
+            </div>
+
+            <div class="qf-merge-chips" id="mergeChipsList"></div>
+
+            <form class="qf-merge-form" id="mergeDockForm">
+              <input
+                type="text"
+                id="mergeQuestionInput"
+                class="qf-input"
+                placeholder="带着圈选的追问认知，输入下一个主线问题（按 Enter 立即合并回主线）…"
+                aria-label="合并回主线的新提问"
+              />
+              <button type="submit" class="qf-violet-btn" id="btnSubmitMerge">
+                并回主线继续对话
+              </button>
+            </form>
+          </section>
+        </main>
+      </div>
+
+      <!-- Lightweight Inline Rename Modal -->
+      <div class="qf-modal-backdrop" id="renameModal" aria-labelledby="renameModalTitle" aria-hidden="true" hidden>
+        <form class="qf-modal-card" id="renameForm">
+          <h2 id="renameModalTitle" class="qf-modal-title">重命名学习画布</h2>
+          <input type="text" id="renameInput" class="qf-input" maxlength="80" aria-label="画布名称" required />
+          <div class="qf-modal-actions">
+            <button type="button" class="qf-secondary-btn" id="btnCancelRename">取消</button>
+            <button type="submit" class="qf-primary-btn">保存</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

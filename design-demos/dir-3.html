@@ -1,0 +1,3185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QuestionFlow — 分支对话学习画布（瑞士硬边大字报看板）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --desk-bg: #B4C6E4;
+    --desk-grid: #9FB4D6;
+    --desk-grid-major: #86A0CA;
+    --ink: #111318;
+    --ink-body: #171A21;
+    --ink-muted: #2B3345;
+    --card-white: #FFFFFF;
+    --card-rail: #EEF2F9;
+    --seq-rail-bg: #1D3587;
+    --sticky-l1: #FFF08A;
+    --sticky-l1-head: #FFE033;
+    --sticky-l2: #E9D8FD;
+    --sticky-l2-head: #C4B5FD;
+    --marker-yellow: #FFE033;
+    --marker-yellow-hover: #FFD400;
+    --indigo: #1D3587;
+    --indigo-hover: #152869;
+    --indigo-tint: #EDF1FB;
+    --purple: #6D28D9;
+    --purple-hover: #5B21B6;
+    --purple-tint: #F4EEFF;
+    --code-bg: #F3F6FA;
+    --code-head: #E5EBF4;
+    --teal-code: #0D5C52;
+
+    --font-display: 'Bricolage Grotesque', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    --font-body: 'Noto Sans SC', 'Bricolage Grotesque', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    --font-mono: 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: var(--desk-bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.7;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  button, input, textarea, select {
+    font-family: inherit;
+    font-synthesis: none;
+    color: var(--ink);
+  }
+
+  /* ================= 顶部贯穿式硬边指挥栏 ================= */
+  .command-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 58px;
+    background-color: var(--card-white);
+    border-bottom: 2px solid var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    gap: 8px;
+    z-index: 200;
+    user-select: none;
+    overflow: hidden;
+  }
+
+  .cmd-group {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .brand-stamp {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 10px;
+    background-color: var(--indigo);
+    color: #FFFFFF;
+    border: 2px solid var(--ink);
+    border-radius: 3px;
+    box-shadow: 2px 2px 0 var(--ink);
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: -0.02em;
+    flex-shrink: 0;
+  }
+
+  .topic-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 10px;
+    background-color: var(--card-rail);
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    min-width: 0;
+  }
+
+  .topic-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 196px;
+  }
+
+  .btn-hard {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 10px;
+    background-color: var(--card-white);
+    color: var(--ink);
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    box-shadow: 2px 2px 0 var(--ink);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 90ms ease, box-shadow 90ms ease, background-color 90ms ease;
+  }
+
+  .btn-hard:hover {
+    background-color: var(--marker-yellow);
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+
+  .btn-hard:active {
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 var(--ink);
+  }
+
+  .btn-new-topic {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 12px;
+    box-shadow: 1.5px 1.5px 0 var(--ink);
+  }
+
+  .counter-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .hard-counter {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 9px;
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    font-family: var(--font-display);
+    font-size: 12.5px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    background-color: var(--card-white);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .hard-counter.is-main {
+    background-color: var(--indigo-tint);
+    color: var(--indigo);
+  }
+
+  .hard-counter.is-sticky {
+    background-color: var(--sticky-l1);
+    color: var(--ink);
+  }
+
+  /* 硬拨杆切换器 */
+  .hard-rocker {
+    display: inline-flex;
+    align-items: center;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    background-color: var(--card-white);
+    box-shadow: 2px 2px 0 var(--ink);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .rocker-opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 11px;
+    border: none;
+    background-color: var(--card-white);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 90ms ease, color 90ms ease;
+  }
+
+  .rocker-opt + .rocker-opt {
+    border-left: 2px solid var(--ink);
+  }
+
+  .rocker-opt:hover:not(.is-active) {
+    background-color: var(--card-rail);
+  }
+
+  .rocker-opt.is-active {
+    background-color: var(--indigo);
+    color: #FFFFFF;
+  }
+
+  /* 缩放控制组 */
+  .zoom-cluster {
+    display: inline-flex;
+    align-items: center;
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    background-color: var(--card-white);
+    box-shadow: 2px 2px 0 var(--ink);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .zoom-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    min-width: 30px;
+    padding: 0 8px;
+    border: none;
+    background-color: var(--card-white);
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .zoom-btn + .zoom-btn {
+    border-left: 1.5px solid var(--ink);
+  }
+
+  .zoom-btn:hover {
+    background-color: var(--marker-yellow);
+  }
+
+  .zoom-readout {
+    min-width: 52px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 右侧模型双槽位 + 操作提示牌 */
+  .model-slots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .model-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 8px;
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    background-color: var(--card-rail);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .model-dot {
+    width: 7px;
+    height: 7px;
+    border: 1.5px solid var(--ink);
+    background-color: var(--indigo);
+    flex-shrink: 0;
+  }
+
+  .model-dot.is-fast {
+    background-color: var(--marker-yellow);
+  }
+
+  .gesture-placard {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px;
+    background-color: var(--marker-yellow);
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    box-shadow: 2px 2px 0 var(--ink);
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--ink);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* ================= 看板桌面与工程方格 ================= */
+  .board-viewport {
+    position: fixed;
+    top: 58px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: var(--desk-bg);
+    background-image:
+      linear-gradient(to right, var(--desk-grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--desk-grid) 1px, transparent 1px),
+      linear-gradient(to right, var(--desk-grid-major) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--desk-grid-major) 1px, transparent 1px);
+    background-size: 32px 32px, 32px 32px, 160px 160px, 160px 160px;
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .board-viewport.is-panning {
+    cursor: grabbing;
+  }
+
+  .board-viewport.is-lassoing {
+    cursor: crosshair;
+  }
+
+  .board-stage {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4000px;
+    height: 4000px;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+
+  .wires-svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4000px;
+    height: 4000px;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 5;
+  }
+
+  .nodes-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4000px;
+    height: 4000px;
+    z-index: 10;
+  }
+
+  /* 右键套索顶层画布 */
+  .lasso-overlay {
+    position: fixed;
+    top: 58px;
+    left: 0;
+    width: 100vw;
+    height: calc(100vh - 58px);
+    pointer-events: none;
+    z-index: 150;
+  }
+
+  .lasso-hud {
+    position: fixed;
+    top: 72px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    background-color: var(--purple);
+    color: #FFFFFF;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    box-shadow: 4px 4px 0 var(--ink);
+    font-size: 13px;
+    font-weight: 800;
+    z-index: 165;
+    pointer-events: none;
+  }
+
+  .lasso-hud.is-visible {
+    display: inline-flex;
+  }
+
+  /* ================= 主线厚白卡（索引主讲页） ================= */
+  .main-card {
+    position: absolute;
+    width: 516px;
+    background-color: var(--card-white);
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    box-shadow: 4px 4px 0 var(--ink);
+    display: grid;
+    grid-template-columns: 68px 1fr;
+    cursor: default;
+    transition: box-shadow 120ms ease;
+  }
+
+  .seq-rail {
+    background-color: var(--seq-rail-bg);
+    border-right: 2px solid var(--ink);
+    border-radius: 2px 0 0 2px;
+    padding: 14px 6px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    cursor: grab;
+    user-select: none;
+  }
+
+  .seq-rail:active {
+    cursor: grabbing;
+  }
+
+  .seq-num {
+    font-family: var(--font-display);
+    font-size: 48px;
+    font-weight: 800;
+    line-height: 0.95;
+    letter-spacing: -0.04em;
+    color: #FFE033;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rail-tag {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .main-card-content {
+    padding: 13px 16px 13px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .card-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .chapter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 8px;
+    background-color: var(--indigo-tint);
+    border: 1.5px solid var(--indigo);
+    border-radius: 3px;
+    color: var(--indigo);
+    font-size: 12px;
+    font-weight: 800;
+  }
+
+  /* 电光紫 Squash 合并印章 */
+  .squash-stamp {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 9px;
+    background-color: var(--purple-tint);
+    color: var(--purple);
+    border: 1.5px solid var(--purple);
+    border-radius: 3px;
+    box-shadow: 2px 2px 0 var(--purple);
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 90ms ease, background-color 90ms ease, color 90ms ease;
+  }
+
+  .squash-stamp:hover,
+  .squash-stamp.is-open {
+    background-color: var(--purple);
+    color: #FFFFFF;
+    transform: translate(-1px, -1px);
+  }
+
+  .squash-drawer {
+    display: none;
+    background-color: var(--purple-tint);
+    border: 1.5px dashed var(--purple);
+    border-radius: 3px;
+    padding: 9px 11px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ink);
+  }
+
+  .squash-drawer.is-open {
+    display: block;
+  }
+
+  .squash-drawer-title {
+    font-weight: 800;
+    color: var(--purple);
+    font-size: 12.5px;
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .squash-list {
+    margin: 0;
+    padding-left: 18px;
+  }
+
+  .squash-list li + li {
+    margin-top: 4px;
+  }
+
+  .question-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .q-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    background-color: var(--indigo);
+    color: #FFFFFF;
+    border: 1.5px solid var(--ink);
+    border-radius: 2px;
+    font-size: 12.5px;
+    font-weight: 900;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .lecture-question {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 17.5px;
+    font-weight: 800;
+    line-height: 1.38;
+    color: var(--ink);
+  }
+
+  .lecture-body {
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--ink-body);
+  }
+
+  .lecture-body p {
+    margin: 0;
+  }
+
+  .lecture-body p + p {
+    margin-top: 7px;
+  }
+
+  /* 柠檬黄荧光马克笔考点按钮（对比度 15.1:1） */
+  .hl-term {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+    margin: 0 2px;
+    background-color: var(--marker-yellow);
+    color: var(--ink);
+    border: 1.5px solid var(--ink);
+    border-radius: 2px;
+    box-shadow: 1.5px 1.5px 0 var(--ink);
+    font-family: inherit;
+    font-size: 0.96em;
+    font-weight: 800;
+    line-height: 1.45;
+    cursor: pointer;
+    vertical-align: baseline;
+    transition: transform 80ms ease, box-shadow 80ms ease, background-color 80ms ease;
+  }
+
+  .hl-term:hover {
+    background-color: var(--marker-yellow-hover);
+    transform: translate(-1.5px, -1.5px);
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+
+  .hl-term:active {
+    transform: translate(0.5px, 0.5px);
+    box-shadow: 1px 1px 0 var(--ink);
+  }
+
+  .hl-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    background-color: var(--indigo);
+    color: #FFFFFF;
+    border-radius: 2px;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  /* 纯亮色工程代码框（JetBrains Mono >= 14.5px） */
+  .code-sheet {
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    background-color: var(--code-bg);
+    overflow: hidden;
+    margin-top: 2px;
+  }
+
+  .code-sheet-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 10px;
+    background-color: var(--code-head);
+    border-bottom: 1.5px solid var(--ink);
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .code-sheet pre {
+    margin: 0;
+    padding: 9px 11px;
+    font-family: var(--font-mono);
+    font-size: 14.5px;
+    line-height: 1.52;
+    color: var(--ink);
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  .tok-kw { color: var(--indigo); font-weight: 700; }
+  .tok-fn { color: var(--purple); font-weight: 700; }
+  .tok-cm { color: var(--teal-code); font-weight: 500; }
+
+  .card-foot-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1.5px solid #D5DCE8;
+  }
+
+  .foot-meta {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+
+  .btn-add-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 9px;
+    background-color: var(--card-white);
+    color: var(--ink);
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    box-shadow: 2px 2px 0 var(--ink);
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: transform 80ms ease, background-color 80ms ease, box-shadow 80ms ease;
+  }
+
+  .btn-add-note:hover {
+    background-color: var(--marker-yellow);
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+
+  /* ================= 旁路追问便利贴（一级薄荷冰白 / 二级淡薰衣草白） ================= */
+  .sticky-note {
+    position: absolute;
+    width: 326px;
+    background-color: var(--sticky-l1);
+    border: 1.5px solid var(--ink);
+    border-radius: 4px;
+    box-shadow: 3px 3px 0 var(--ink);
+    display: flex;
+    flex-direction: column;
+    cursor: default;
+    transition: transform 110ms cubic-bezier(0.2, 0.9, 0.3, 1.15),
+                box-shadow 110ms cubic-bezier(0.2, 0.9, 0.3, 1.15),
+                border-color 90ms ease;
+  }
+
+  .sticky-note.is-depth-2 {
+    width: 314px;
+    background-color: var(--sticky-l2);
+  }
+
+  /* 被右键套索扫中或点选圈入时：立刻向上立起！ */
+  .sticky-note.is-selected {
+    transform: translate(-3px, -3px);
+    border: 2px solid var(--purple);
+    box-shadow: 6px 6px 0 var(--purple);
+    z-index: 35;
+  }
+
+  .sticky-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 10px;
+    background-color: var(--sticky-l1-head);
+    border-bottom: 1.5px solid var(--ink);
+    border-radius: 2.5px 2.5px 0 0;
+    cursor: grab;
+    user-select: none;
+  }
+
+  .sticky-note.is-depth-2 .sticky-head {
+    background-color: var(--sticky-l2-head);
+  }
+
+  .sticky-note.is-selected .sticky-head {
+    border-bottom-color: var(--purple);
+  }
+
+  .sticky-id-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .sticky-id {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 21px;
+    padding: 0 6px;
+    background-color: var(--ink);
+    color: #FFFFFF;
+    border-radius: 2px;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+
+  .sticky-note.is-selected .sticky-id {
+    background-color: var(--purple);
+  }
+
+  .anchor-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 21px;
+    padding: 0 6px;
+    background-color: var(--marker-yellow);
+    border: 1.5px solid var(--ink);
+    border-radius: 2px;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .btn-lasso-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 7px;
+    background-color: var(--card-white);
+    color: var(--ink);
+    border: 1.5px solid var(--ink);
+    border-radius: 2px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .btn-lasso-toggle:hover {
+    background-color: var(--purple-tint);
+    border-color: var(--purple);
+    color: var(--purple);
+  }
+
+  .sticky-note.is-selected .btn-lasso-toggle {
+    background-color: var(--purple);
+    border-color: var(--purple);
+    color: #FFFFFF;
+  }
+
+  .sticky-body {
+    padding: 9px 11px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .sticky-q {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1.48;
+    color: var(--ink);
+  }
+
+  .sticky-a {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.62;
+    color: var(--ink-body);
+  }
+
+  .sticky-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 4px;
+  }
+
+  .sticky-merged-tag {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--purple);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .btn-sticky-reply {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 7px;
+    background-color: var(--card-white);
+    border: 1.5px solid var(--ink);
+    border-radius: 2px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .btn-sticky-reply:hover {
+    background-color: var(--marker-yellow);
+  }
+
+  /* ================= 内联追问紧凑硬边输入卡 ================= */
+  .inline-ask-box {
+    margin-top: 8px;
+    padding: 10px;
+    background-color: #FFFDF0;
+    border: 2px solid var(--ink);
+    border-radius: 3px;
+    box-shadow: 3px 3px 0 var(--ink);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .ask-box-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ask-anchor-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    background-color: var(--marker-yellow);
+    border: 1.5px solid var(--ink);
+    border-radius: 2px;
+    font-size: 12px;
+    font-weight: 800;
+  }
+
+  .ask-close-btn {
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--card-white);
+    border: 1.5px solid var(--ink);
+    border-radius: 2px;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .ask-close-btn:hover {
+    background-color: var(--marker-yellow);
+  }
+
+  .hard-input {
+    width: 100%;
+    padding: 7px 9px;
+    background-color: var(--card-white);
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.45;
+    color: var(--ink);
+    outline: none;
+  }
+
+  .hard-input:focus {
+    border-color: var(--indigo);
+    box-shadow: 2px 2px 0 var(--indigo);
+  }
+
+  .ask-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ask-hint-meta {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+
+  .btn-primary-indigo {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    background-color: var(--indigo);
+    color: #FFFFFF;
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    box-shadow: 2px 2px 0 var(--ink);
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .btn-primary-indigo:hover {
+    background-color: var(--indigo-hover);
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+
+  /* ================= 纯净推进下一章主线撰写卡 ================= */
+  .next-chapter-card {
+    position: absolute;
+    width: 516px;
+    background-color: var(--card-white);
+    border: 2px dashed var(--indigo);
+    border-radius: 4px;
+    box-shadow: 4px 4px 0 var(--ink);
+    display: grid;
+    grid-template-columns: 68px 1fr;
+  }
+
+  .next-rail {
+    background-color: var(--indigo-tint);
+    border-right: 2px dashed var(--indigo);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px 6px;
+    color: var(--indigo);
+    user-select: none;
+  }
+
+  .next-rail-word {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--indigo);
+  }
+
+  .next-body {
+    padding: 13px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .clean-context-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .clean-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 8px;
+    background-color: var(--indigo-tint);
+    border: 1.5px solid var(--indigo);
+    border-radius: 2px;
+    color: var(--indigo);
+    font-size: 12px;
+    font-weight: 800;
+  }
+
+  .preset-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .preset-chip {
+    padding: 4px 8px;
+    background-color: var(--card-rail);
+    border: 1.5px solid var(--ink);
+    border-radius: 2px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .preset-chip:hover {
+    background-color: var(--marker-yellow);
+  }
+
+  .next-form-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  /* ================= 底部硬边「分支收拢合并台」 ================= */
+  .merge-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translate(-50%, 130%);
+    width: min(860px, calc(100vw - 32px));
+    background-color: var(--card-white);
+    border: 2px solid var(--ink);
+    border-top: 5px solid var(--purple);
+    border-radius: 4px;
+    box-shadow: 6px 6px 0 var(--ink);
+    padding: 12px 16px 14px;
+    z-index: 220;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: transform 160ms cubic-bezier(0.2, 0.9, 0.25, 1);
+  }
+
+  .merge-dock.is-active {
+    transform: translate(-50%, 0);
+  }
+
+  .merge-dock-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .merge-title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .merge-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    background-color: var(--purple);
+    color: #FFFFFF;
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  .selected-tags-wrap {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .sel-sticky-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 8px;
+    background-color: var(--purple-tint);
+    border: 1.5px solid var(--purple);
+    border-radius: 3px;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 800;
+  }
+
+  .sel-remove-btn {
+    border: none;
+    background: transparent;
+    color: var(--purple);
+    font-weight: 900;
+    font-size: 13px;
+    cursor: pointer;
+    padding: 0 2px;
+    line-height: 1;
+  }
+
+  .merge-mode-rocker .rocker-opt.is-active {
+    background-color: var(--purple);
+    color: #FFFFFF;
+  }
+
+  .merge-input-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .btn-merge-submit {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 38px;
+    padding: 0 16px;
+    background-color: var(--purple);
+    color: #FFFFFF;
+    border: 2px solid var(--ink);
+    border-radius: 3px;
+    box-shadow: 3px 3px 0 var(--ink);
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .btn-merge-submit:hover {
+    background-color: var(--purple-hover);
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--ink);
+  }
+
+  /* ================= 新建课题弹窗 ================= */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background-color: rgba(17, 19, 24, 0.36);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 300;
+  }
+
+  .modal-backdrop.is-open {
+    display: flex;
+  }
+
+  .hard-modal {
+    width: min(500px, 100%);
+    background-color: var(--card-white);
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    box-shadow: 6px 6px 0 var(--ink);
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .modal-head h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 800;
+  }
+
+  .field-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 800;
+    margin-bottom: 5px;
+  }
+
+  /* 流式光标 */
+  .stream-caret {
+    display: inline-block;
+    width: 8px;
+    height: 15px;
+    background-color: var(--indigo);
+    vertical-align: text-bottom;
+    margin-left: 3px;
+    animation: blinkCaret 0.7s steps(2) infinite;
+  }
+
+  @keyframes blinkCaret {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0; }
+  }
+
+  /* ================= 窄屏单列硬边卡片流优雅降级 ================= */
+  @media (max-width: 768px) {
+    html, body {
+      overflow-x: hidden;
+      overflow-y: auto;
+      height: auto;
+    }
+
+    .command-bar {
+      position: sticky;
+      height: auto;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      gap: 8px;
+    }
+
+    .topic-title {
+      max-width: 170px;
+    }
+
+    .zoom-cluster,
+    .gesture-placard,
+    .model-slots {
+      display: none;
+    }
+
+    .board-viewport {
+      position: relative;
+      top: 0;
+      height: auto;
+      min-height: calc(100vh - 100px);
+      overflow-x: hidden;
+      overflow-y: visible;
+      cursor: default;
+      touch-action: auto;
+      padding: 14px 12px 140px;
+    }
+
+    .board-stage {
+      position: static;
+      width: 100%;
+      height: auto;
+      transform: none !important;
+    }
+
+    .wires-svg,
+    .lasso-overlay {
+      display: none;
+    }
+
+    .nodes-layer {
+      position: static;
+      width: 100%;
+      height: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .main-card,
+    .next-chapter-card,
+    .sticky-note,
+    .sticky-note.is-depth-2 {
+      position: static !important;
+      width: 100% !important;
+      grid-template-columns: 52px 1fr;
+    }
+
+    .seq-num {
+      font-size: 36px;
+    }
+
+    .sticky-note {
+      width: calc(100% - 14px) !important;
+      margin-left: 14px;
+    }
+
+    .sticky-note.is-depth-2 {
+      width: calc(100% - 28px) !important;
+      margin-left: 28px;
+    }
+
+    .merge-dock {
+      bottom: 10px;
+      width: calc(100vw - 20px);
+      padding: 10px 12px;
+    }
+
+    .merge-input-row,
+    .next-form-row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+</style>
+</head>
+<body>
+
+  <!-- 顶部贯穿式硬边指挥栏 -->
+  <header class="command-bar">
+    <div class="cmd-group">
+      <div class="brand-stamp" title="QuestionFlow 分支对话学习画布">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="5" height="5" fill="#FFE033" stroke="#111318" stroke-width="1.5"/>
+          <rect x="9.5" y="9.5" width="5" height="5" fill="#FFFFFF" stroke="#111318" stroke-width="1.5"/>
+          <path d="M6.5 4H12V9.5" stroke="#FFE033" stroke-width="1.8"/>
+        </svg>
+        <span>QF</span>
+      </div>
+
+      <div class="topic-box">
+        <h1 class="topic-title" id="topicTitle">递归、调用栈与显式栈改写</h1>
+        <button type="button" class="btn-hard btn-new-topic" id="btnNewTopic">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M6 1.5V10.5M1.5 6H10.5" stroke="currentColor" stroke-width="2"/>
+          </svg>
+          <span>新建课题</span>
+        </button>
+      </div>
+
+      <div class="counter-row">
+        <span class="hard-counter is-main" id="mainCounter">主线 02</span>
+        <span class="hard-counter is-sticky" id="stickyCounter">旁路贴 04</span>
+      </div>
+    </div>
+
+    <div class="cmd-group">
+      <div class="hard-rocker" role="group" aria-label="主线排列方向">
+        <button type="button" class="rocker-opt is-active" id="btnDirVertical" data-dir="vertical">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <rect x="1.5" y="1.5" width="4" height="11" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="8" y="2" width="4.5" height="3.5" stroke="currentColor" stroke-width="1.5"/>
+            <rect x="8" y="8" width="4.5" height="3.5" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+          <span>竖向主线轨</span>
+        </button>
+        <button type="button" class="rocker-opt" id="btnDirHorizontal" data-dir="horizontal">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <rect x="1.5" y="1.5" width="11" height="4" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="2" y="8" width="4" height="4.5" stroke="currentColor" stroke-width="1.5"/>
+            <rect x="8" y="8" width="4" height="4.5" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+          <span>横向主线轨</span>
+        </button>
+      </div>
+
+      <div class="zoom-cluster" aria-label="画布缩放">
+        <button type="button" class="zoom-btn" id="btnZoomOut" title="缩小">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M2 6H10" stroke="currentColor" stroke-width="2"/>
+          </svg>
+        </button>
+        <button type="button" class="zoom-btn zoom-readout" id="btnZoomPct" title="点击重置 100%">100%</button>
+        <button type="button" class="zoom-btn" id="btnZoomIn" title="放大">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M6 2V10M2 6H10" stroke="currentColor" stroke-width="2"/>
+          </svg>
+        </button>
+        <button type="button" class="zoom-btn" id="btnFitReset" title="归位画布">归位</button>
+      </div>
+    </div>
+
+    <div class="cmd-group">
+      <div class="model-slots">
+        <span class="model-chip"><span class="model-dot"></span>主讲: MiniMax-M4</span>
+        <span class="model-chip"><span class="model-dot is-fast"></span>快问: DeepSeek-V4.1-Flash</span>
+      </div>
+      <div class="gesture-placard">
+        <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+          <rect x="2.5" y="1.5" width="9" height="11" rx="4" stroke="#111318" stroke-width="1.6"/>
+          <path d="M7 1.5V6.5M2.5 6.5H11.5" stroke="#111318" stroke-width="1.5"/>
+          <path d="M7 1.5C9.4 1.5 11.5 3.4 11.5 5.8V6.5H7V1.5Z" fill="#6D28D9"/>
+        </svg>
+        <span>左拖平移 / 右圈合并</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 看板画布视口 -->
+  <main class="board-viewport" id="boardViewport">
+    <div class="board-stage" id="boardStage">
+      <svg class="wires-svg" id="wiresSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="nodes-layer" id="nodesLayer"></div>
+    </div>
+  </main>
+
+  <!-- 右键手绘套索顶层 SVG -->
+  <svg class="lasso-overlay" id="lassoOverlay" xmlns="http://www.w3.org/2000/svg">
+    <polygon id="lassoPolygon" points="" fill="rgba(109, 40, 217, 0.09)" stroke="#6D28D9" stroke-width="2.6" stroke-dasharray="7 5" stroke-linejoin="round" style="display:none"/>
+  </svg>
+
+  <div class="lasso-hud" id="lassoHud">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="11" height="11" stroke="#FFFFFF" stroke-width="1.8" stroke-dasharray="3 2"/>
+    </svg>
+    <span id="lassoHudText">套索画圈中：已扫中 0 张便利贴</span>
+  </div>
+
+  <!-- 底部硬边「分支收拢合并台」 -->
+  <section class="merge-dock" id="mergeDock" aria-label="分支收拢合并台">
+    <div class="merge-dock-top">
+      <div class="merge-title-group">
+        <span class="merge-badge">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M2 3H6L8.5 7M2 11H6L8.5 7M8.5 7H12.5" stroke="#FFFFFF" stroke-width="1.9"/>
+          </svg>
+          <span id="mergeCountLabel">已圈选 0 张便利贴</span>
+        </span>
+        <div class="selected-tags-wrap" id="selectedTagsWrap"></div>
+      </div>
+
+      <div class="cmd-group">
+        <div class="hard-rocker merge-mode-rocker" role="group" aria-label="合并模式">
+          <button type="button" class="rocker-opt is-active" id="btnModeSquash" data-mode="squash">Squash 浓缩提炼</button>
+          <button type="button" class="rocker-opt" id="btnModeFull" data-mode="full">原文完整拼入</button>
+        </div>
+        <button type="button" class="btn-hard" id="btnClearSelection">清空圈选</button>
+      </div>
+    </div>
+
+    <form class="merge-input-row" id="mergeForm">
+      <input
+        type="text"
+        class="hard-input"
+        id="mergeQuestionInput"
+        placeholder="带着圈中的旁路结论推进下一章主线提问，回车立即合并且生成新主讲页..."
+        autocomplete="off"
+      />
+      <button type="submit" class="btn-merge-submit">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+          <path d="M2 2.5H6L8.5 7L6 11.5H2M8.5 7H12.5" stroke="#FFFFFF" stroke-width="2"/>
+        </svg>
+        <span>合并且推进主线</span>
+      </button>
+    </form>
+  </section>
+
+  <!-- 新建课题弹窗 -->
+  <div class="modal-backdrop" id="newTopicModal" role="dialog" aria-modal="true" aria-labelledby="modalHeading">
+    <div class="hard-modal">
+      <div class="modal-head">
+        <h3 id="modalHeading">新建备考攻坚课题</h3>
+        <button type="button" class="ask-close-btn" id="btnCloseModal" aria-label="关闭">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M2 2L10 10M10 2L2 10" stroke="#111318" stroke-width="2"/>
+          </svg>
+        </button>
+      </div>
+
+      <div>
+        <label class="field-label" for="inputNewTopicName">课题名称</label>
+        <input type="text" class="hard-input" id="inputNewTopicName" value="事件循环、微任务队列与渲染帧调度" />
+      </div>
+
+      <div>
+        <label class="field-label" for="inputNewTopicQ">首章主线开篇问题</label>
+        <input type="text" class="hard-input" id="inputNewTopicQ" value="为什么 Promise.then 会比 setTimeout(fn, 0) 先执行？微任务写死循环会卡死页面渲染吗？" />
+      </div>
+
+      <div class="preset-chips">
+        <button type="button" class="preset-chip" data-preset-topic="事件循环、微任务队列与渲染帧调度" data-preset-q="为什么 Promise.then 会比 setTimeout(fn, 0) 先执行？微任务写死循环会卡死页面渲染吗？">预设：事件循环与微任务饥饿</button>
+        <button type="button" class="preset-chip" data-preset-topic="递归、调用栈与显式栈改写" data-preset-q="RESET_DEMO">重置回默认：递归与显式栈看板</button>
+      </div>
+
+      <div class="ask-actions">
+        <span class="ask-hint-meta">回车立即铺开全新白卡黑板报</span>
+        <button type="button" class="btn-primary-indigo" id="btnConfirmNewTopic">创建课题看板</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ================= 备考考点知识库（零假词，全真实计算机科学精讲） =================
+  const TERM_KNOWLEDGE = {
+    '终止条件': {
+      defaultQ: '如果递归存在多个分支（如树与图搜索），终止条件漏写一个出口会导致什么后果？',
+      answerHtml: '多分支递归必须在每个叶子与越界入口先设防：一旦某条路径遗漏守卫，控制流会绕开常规出口陷入{{无限下潜}}，在树或图结构中还必须额外维护{{访问标记集}}阻断环路重入。',
+      takeaway: '多分支递归须在入口统一前置边界与环路守卫，防止单侧漏网导致无限下潜。'
+    },
+    '递推关系': {
+      defaultQ: '怎么严格证明递推关系一定能收敛到终止条件？复杂度怎么快速估算？',
+      answerHtml: '核心看每次递归调用是否严格减小某个有下界的{{度量势函数}}（如区间长度折半或节点深度减一）；时间开销可直接套用{{主定理拆解}}分支系数与每层合并成本。',
+      takeaway: '递推参数必须具备严格单调递减的良基度量，保证有限步内命中终止条件。'
+    },
+    '调用栈帧': {
+      defaultQ: '每次压入一帧调用栈大概消耗多少字节？跟函数参数个数有关吗？',
+      answerHtml: '64 位引擎中单帧基础开销约数十至上百字节，除固定控制槽外，帧体积随形参个数与栈上{{原始类型槽位}}线性增长；大对象本体在堆上，栈帧内仅压入{{堆引用句柄}}。',
+      takeaway: '栈帧大小取决于局部变量槽位与调用约定，高频深递归应减少冗余栈上临时变量。'
+    },
+    '栈溢出': {
+      defaultQ: '浏览器与 Node.js 默认调用栈上限大约是多少帧？触发 RangeError 时程序会直接崩溃吗？',
+      answerHtml: 'V8 默认线程栈空间约 984KB，空函数约一万余帧即触顶抛出{{RangeError异常}}；在 JS 层虽可用 try/catch 捕获而不致进程退出，但若在 C++ 原生层爆栈则会触发{{段错误保护页}}直接终止进程。',
+      takeaway: 'V8 线程栈不足 1MB（约万帧上限），生产代码绝不能把不可控输入深度直接交给硬件调用栈。'
+    },
+    '尾递归优化': {
+      defaultQ: '把普通递归改写成尾递归形式（累加器参数）的核心技巧是什么？',
+      answerHtml: '关键是消除 return 语句后的待办运算：引入显式{{累加器参数}}随下潜一路携带中间结果，确保最后一步仅剩纯粹的子函数调用，从而满足{{栈帧原地复用}}的语法前提。',
+      takeaway: '通过累加器参数把「归来时计算」前移为「递去时累积」，消除栈帧保留必要。'
+    },
+    '返回地址': {
+      defaultQ: 'CPU 执行函数调用和 return 时，返回地址存在寄存器还是栈内存里？',
+      answerHtml: 'x86-64 执行 call 指令时会把下一条{{指令指针RIP}}直接压入栈帧顶部；而在 ARM64 架构中先存入{{链接寄存器LR}}，发生嵌套调用时再转存进当前栈帧。',
+      takeaway: '返回地址记录了母函数恢复执行的指令偏移，是嵌套调用链能精确原路折返的硬件锚点。'
+    },
+    '局部变量隔离': {
+      defaultQ: '如果在递归函数内部返回了一个闭包，原本栈帧里的局部变量去哪了？',
+      answerHtml: '一旦编译器逃逸分析发现内部闭包引用了局部变量，引擎会自动执行{{闭包变量提升}}，将该变量从瞬时栈帧迁移到堆内存的{{词法环境记录}}中延长生命周期。',
+      takeaway: '未逃逸局部变量随栈帧瞬时销毁，被闭包捕获的变量则会逃逸分配至堆上词法环境。'
+    },
+    '后进先出': {
+      defaultQ: '为什么函数嵌套调用天然匹配后进先出栈结构，而不能用先进先出队列？',
+      answerHtml: '因为外层函数的下一步计算严格依赖内层调用的返回值，内层未完结前外层必须保持{{挂起等待态}}；若换成先进先出队列则对应{{广度优先调度}}，无法直接承接同步调用链。',
+      takeaway: '嵌套依赖决定了最晚发起的子调用必须最早完结归还结果，与 LIFO 拓扑严格同构。'
+    },
+    '栈顶指针': {
+      defaultQ: '为什么硬件调用栈通常从高地址向低地址向下增长？',
+      answerHtml: '经典进程虚拟地址空间让堆区从低地址向上扩张、栈区从高地址{{逆向低址增长}}，两者共享中间大片未映射虚拟页，在固定配额内最大化利用{{虚拟内存布局}}弹性。',
+      takeaway: '栈顶指针 RSP 仅靠单条加减指令即可完成整帧开辟与回收，没有任何堆碎片整理开销。'
+    },
+    'IEEE 754 精度舍入': {
+      defaultQ: '为什么 0.1 + 0.2 在 IEEE 754 双精度浮点下不等于 0.3？',
+      answerHtml: '十进制 `0.1` 在二进制下是无限循环小数，写入 53 位{{尾数有效位}}时必须就近舍入，多次递推累加后微小的{{二进制截断误差}}被放大，导致精确相等判断彻底失效。',
+      takeaway: '二进制尾数无法精确表达多数十进制小数，递归步进严禁用精确等号比较浮点数。'
+    },
+    '区间阈值': {
+      defaultQ: '区间阈值 epsilon 选 1e-9 还是 Number.EPSILON 更稳妥？',
+      answerHtml: '`Number.EPSILON` 约 `2.22e-16` 仅代表 1 附近的最小可分辨步长；经过多步运算或数值量级较大时，应结合业务量级采用{{相对误差容限}}，避免步长小于最小精度引发{{死循环驻留}}。',
+      takeaway: '浮点数收敛守卫须结合数值量级设定安全阈值区间，并配合步进单调性断言。'
+    },
+    'Safari JSC': {
+      defaultQ: 'Safari 的 JavaScriptCore 开启尾调用优化后，开发者工具里怎么调试缺失的中间栈帧？',
+      answerHtml: 'JSC 在复用栈帧前会额外写入轻量级{{影子调用栈}}元数据，展开调试面板仍能检视近期被折叠的调用轨迹，兼顾了 O(1) 栈空间与{{异常断点回溯}}体验。',
+      takeaway: 'JSC 通过影子调用栈弥补了尾帧复用后常规堆栈帧被覆盖的排障痛点。'
+    },
+    'V8 引擎': {
+      defaultQ: 'V8 当年为什么推进了显式尾调用提案（syntactic tail calls）最后又搁置了？',
+      answerHtml: '隐式 TCO 会悄然改写线上监控捕获的{{Error.stack快照}}并影响跨帧权限检查，V8 团队主张用语法关键字显式声明，后因标准委员会分歧搁置，工程界统一转向{{显式循环改写}}。',
+      takeaway: '跨浏览器与 Node 环境下不可依赖引擎级 TCO，显式栈迭代是唯一可移植方案。'
+    },
+    '显式工作栈': {
+      defaultQ: '把递归调用栈搬到 V8 堆内存数组后，空间复杂度还是 O(N) 吗？为什么不会爆栈了？',
+      answerHtml: '渐近空间复杂度依然是 O(N)，但存储介质从不足 1MB 的{{固定线程栈}}迁移到了数 GB 上限的{{V8动态堆区}}，可轻松承载百万级节点深度而不会触发硬件栈溢出。',
+      takeaway: '显式工作栈未改变 O(N) 复杂度，但将容量天花板从 1MB 线程栈解放到了 GB 级堆内存。'
+    },
+    '状态帧封装': {
+      defaultQ: '如果递归函数在子调用返回后还有后置汇总计算（如树后序遍历），状态帧该怎么写？',
+      answerHtml: '给状态帧增加 `stage` 阶段字段（`0` 代表首次展开子节点，`1` 代表子节点已算完待汇总）：首次弹栈时将自身改设为阶段 `1` 重新压回栈中，再按{{逆序压栈子帧}}，完美复刻{{后序归并时机}}。',
+      takeaway: '引入 stage 阶段机（0 递去展开 / 1 归来汇总）即可把任意非尾递归等价改写为单循环状态栈。'
+    },
+    '迭代深度熔断': {
+      defaultQ: '线上服务触发迭代深度熔断阈值后，应该怎样安全收尾并告警？',
+      answerHtml: '熔断触发时应携带当前帧摘要抛出结构化业务异常，主动释放大数组防止{{长生命周期驻留}}阻塞老生代回收，并上报输入拓扑特征以排查上游是否传入了{{非法环状脏数据}}。',
+      takeaway: '显式栈配合 MAX_DEPTH 软熔断，能将不可控的进程崩溃降级为可监控、可隔离的普通业务异常。'
+    }
+  };
+
+  function getInitialState() {
+    return {
+      topic: '递归、调用栈与显式栈改写',
+      orientation: 'vertical', // 'vertical' | 'horizontal'
+      panX: 18,
+      panY: 14,
+      scale: 0.9,
+      mergeMode: 'squash', // 'squash' | 'full'
+      selectedStickyIds: [],
+      activeAskTarget: null, // { nodeId, nodeType: 'main'|'sticky', anchorTerm, prefill }
+      nextStickyNum: 4,
+      mainCards: [
+        {
+          id: 'M1',
+          seq: '01',
+          question: '什么是递归？为什么写不好就会触发栈溢出？',
+          paragraphs: [
+            '递归的本质是把原问题拆解为结构完全一致、规模更小的子问题，靠两大支柱闭环：明确兜底刹车的{{终止条件}}，以及让问题规模严格向终点收敛的{{递推关系}}。',
+            '在底层执行时，每次函数自调用都会在线程固定栈区压入一帧独立的{{调用栈帧}}；一旦终止守卫失效或输入层级过深导致帧累积耗尽栈配额，就会立即引爆{{栈溢出}}（即便改写为{{尾递归优化}}形态，仍高度受制于宿主引擎实现）。'
+          ],
+          code: null,
+          mergedInfo: null,
+          squashOpen: false
+        },
+        {
+          id: 'M2',
+          seq: '02',
+          question: '既然 V8 没有尾递归优化，工程里怎么把深递归安全改写成显式栈迭代？',
+          paragraphs: [
+            '核心思路是把受限于 1MB 线程栈的隐式调用链，主动接管到容量充裕的堆内存数组：先构建数组充当{{显式工作栈}}，再把每次调用的参数与执行阶段打包为纯对象完成{{状态帧封装}}，最后在 `while` 主循环入口植入{{迭代深度熔断}}防死循环兜底。'
+          ],
+          code: {
+            filename: 'explicit_stack_rewrite.js',
+            lang: 'JS ES2022',
+            lines: [
+              '<span class="tok-kw">function</span> <span class="tok-fn">sumTreeSafe</span>(root, maxFrames = 100000) {',
+              '  <span class="tok-kw">const</span> stack = root ? [{ node: root }] : [];',
+              '  <span class="tok-kw">let</span> total = 0, steps = 0;',
+              '  <span class="tok-kw">while</span> (stack.length > 0) {',
+              '    <span class="tok-kw">if</span> (++steps > maxFrames) <span class="tok-kw">throw new</span> Error(<span class="tok-cm">\'触发深度熔断\'</span>);',
+              '    <span class="tok-kw">const</span> { node } = stack.<span class="tok-fn">pop</span>(); <span class="tok-cm">// 堆上 LIFO 弹帧</span>',
+              '    total += node.val;',
+              '    <span class="tok-kw">for</span> (<span class="tok-kw">const</span> child <span class="tok-kw">of</span> node.children) stack.<span class="tok-fn">push</span>({ node: child });',
+              '  }',
+              '  <span class="tok-kw">return</span> total;',
+              '}'
+            ].join('\n')
+          },
+          mergedInfo: {
+            mode: 'squash',
+            fromIds: ['P1-1', 'P2'],
+            label: '已收拢 2 张便利贴 (Squash)',
+            items: [
+              '<strong>[P1-1 栈顶指针释放]</strong> 硬件栈帧靠指针 O(1) 回退无需 GC；迁至堆上显式数组后用 `pop()` 即时释放帧引用。',
+              '<strong>[P2 边界阈值隐患]</strong> 单纯靠精确等号守卫极易因精度或脏数据跨过终点，显式循环必须叠加 `maxFrames` 深度熔断兜底。'
+            ]
+          },
+          squashOpen: false
+        }
+      ],
+      stickies: [
+        {
+          id: 'P1',
+          parentId: 'M1',
+          parentType: 'main',
+          rootMainId: 'M1',
+          depth: 1,
+          anchorTerm: '调用栈帧',
+          question: '一帧栈内存里具体压入了哪些数据？',
+          answerHtml: '每次函数调用压入独立栈帧，核心包含实参副本、函数执行完跳回母函数的{{返回地址}}，以及当前作用域专属的{{局部变量隔离}}槽位与寄存器现场。',
+          takeaway: '单帧栈内存封装了实参、返回地址与隔离局部变量槽位。'
+        },
+        {
+          id: 'P1-1',
+          parentId: 'P1',
+          parentType: 'sticky',
+          rootMainId: 'M1',
+          depth: 2,
+          anchorTerm: '返回地址',
+          question: '函数 return 时栈帧怎么释放？需要 GC 吗？',
+          answerHtml: '完全无需垃圾回收介入！调用栈严格遵循{{后进先出}}纪律，return 仅需读取返回地址并将 CPU {{栈顶指针}}向高地址回退一帧偏移，属于 O(1) 瞬时释放。',
+          takeaway: '硬件栈帧按 LIFO 移动栈顶指针 O(1) 瞬时释放，无需 GC 参与。'
+        },
+        {
+          id: 'P2',
+          parentId: 'M1',
+          parentType: 'main',
+          rootMainId: 'M1',
+          depth: 1,
+          anchorTerm: '终止条件',
+          question: '浮点数递归用 x == 0.0 做终止条件有什么隐患？',
+          answerHtml: '二进制浮点存在{{IEEE 754 精度舍入}}，累减后极易直接跨过零点导致无限递归，工程上必须改用 `Math.abs(x) < 1e-9` {{区间阈值}}判定收敛。',
+          takeaway: 'IEEE 754 浮点舍入易跨过零点，边界条件须用区间阈值与熔断保护。'
+        },
+        {
+          id: 'P3',
+          parentId: 'M1',
+          parentType: 'main',
+          rootMainId: 'M1',
+          depth: 1,
+          anchorTerm: '尾递归优化',
+          question: '主流 JS 引擎默认开启尾调用优化了吗？',
+          answerHtml: '虽然 ES6 规范定义了严格模式下的尾调用消除，但目前除{{Safari JSC}}实装外，Chrome 与 Node 所用的{{V8 引擎}}为保留完整错误调用栈追踪，默认未开启 TCO。',
+          takeaway: '除 Safari JSC 外 V8 默认未开启尾调用优化，深递归需改写显式栈。'
+        }
+      ]
+    };
+  }
+
+  let state = getInitialState();
+  const streamingTimers = new Set();
+
+  // DOM 引用
+  const boardViewport = document.getElementById('boardViewport');
+  const boardStage = document.getElementById('boardStage');
+  const wiresSvg = document.getElementById('wiresSvg');
+  const nodesLayer = document.getElementById('nodesLayer');
+  const topicTitleEl = document.getElementById('topicTitle');
+  const mainCounterEl = document.getElementById('mainCounter');
+  const stickyCounterEl = document.getElementById('stickyCounter');
+  const btnDirVertical = document.getElementById('btnDirVertical');
+  const btnDirHorizontal = document.getElementById('btnDirHorizontal');
+  const btnZoomOut = document.getElementById('btnZoomOut');
+  const btnZoomIn = document.getElementById('btnZoomIn');
+  const btnZoomPct = document.getElementById('btnZoomPct');
+  const btnFitReset = document.getElementById('btnFitReset');
+  const lassoPolygon = document.getElementById('lassoPolygon');
+  const lassoHud = document.getElementById('lassoHud');
+  const lassoHudText = document.getElementById('lassoHudText');
+  const mergeDock = document.getElementById('mergeDock');
+  const mergeCountLabel = document.getElementById('mergeCountLabel');
+  const selectedTagsWrap = document.getElementById('selectedTagsWrap');
+  const btnModeSquash = document.getElementById('btnModeSquash');
+  const btnModeFull = document.getElementById('btnModeFull');
+  const btnClearSelection = document.getElementById('btnClearSelection');
+  const mergeForm = document.getElementById('mergeForm');
+  const mergeQuestionInput = document.getElementById('mergeQuestionInput');
+
+  // 工具函数
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // 统计某个节点上某个考点挂载了多少张直接追问便利贴
+  function countDirectStickies(parentId, term) {
+    return state.stickies.filter((s) => s.parentId === parentId && s.anchorTerm === term).length;
+  }
+
+  function formatInlineCode(str) {
+    return str.replace(/`([^`]+)`/g, '<code style="font-family:var(--font-mono);font-size:14.5px;background:#EEF2F9;border:1px solid #CBD5E1;border-radius:2px;padding:0 4px;">$1</code>');
+  }
+
+  // 将含 {{考点}} 的文本渲染为柠檬黄荧光马克笔按钮
+  function renderMarkedContent(raw, nodeId, nodeType) {
+    return formatInlineCode(raw).replace(/\{\{([^}]+)\}\}/g, (_, term) => {
+      const cleanTerm = term.trim();
+      const cnt = countDirectStickies(nodeId, cleanTerm);
+      const badge = cnt > 0 ? `<span class="hl-count">${cnt}</span>` : '';
+      return `<button type="button" class="hl-term" data-action="ask-term" data-node-id="${escapeHtml(nodeId)}" data-node-type="${nodeType}" data-term="${escapeHtml(cleanTerm)}"><span>${escapeHtml(cleanTerm)}</span>${badge}</button>`;
+    });
+  }
+
+  function countTermsInCard(card) {
+    const joined = card.paragraphs.join(' ');
+    const matches = joined.match(/\{\{[^}]+\}\}/g);
+    return matches ? matches.length : 0;
+  }
+
+  function isStickyMergedIntoAnyMain(stickyId) {
+    for (const m of state.mainCards) {
+      if (m.mergedInfo && m.mergedInfo.fromIds.includes(stickyId)) {
+        return m.seq;
+      }
+    }
+    return null;
+  }
+
+  function updateHeaderCounters() {
+    topicTitleEl.textContent = state.topic;
+    mainCounterEl.textContent = `主线 ${pad2(state.mainCards.length)}`;
+    stickyCounterEl.textContent = `旁路贴 ${pad2(state.stickies.length)}`;
+  }
+
+  function applyStageTransform() {
+    boardStage.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.scale})`;
+    btnZoomPct.textContent = `${Math.round(state.scale * 100)}%`;
+  }
+
+  // ================= 渲染全部卡片与便利贴 DOM =================
+  function renderBoard() {
+    updateHeaderCounters();
+
+    const fragments = [];
+
+    // 1. 主线大卡与所属旁路贴（按章节顺序输出，保证窄屏流式降级也是自然父子阅读序！）
+    for (const card of state.mainCards) {
+      const termCount = countTermsInCard(card);
+      const paragraphsHtml = card.paragraphs
+        .map((p) => `<p>${renderMarkedContent(p, card.id, 'main')}</p>`)
+        .join('');
+
+      let squashStampHtml = '';
+      let squashDrawerHtml = '';
+      if (card.mergedInfo) {
+        const openCls = card.squashOpen ? ' is-open' : '';
+        squashStampHtml = `
+          <button type="button" class="squash-stamp${openCls}" data-action="toggle-squash" data-card-id="${card.id}">
+            <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M2 3H5.5L8 7L5.5 11H2M8 7H12.5" stroke="currentColor" stroke-width="1.8"/>
+            </svg>
+            <span>${escapeHtml(card.mergedInfo.label)}</span>
+          </button>
+        `;
+        const listItems = card.mergedInfo.items.map((item) => `<li>${formatInlineCode(item)}</li>`).join('');
+        squashDrawerHtml = `
+          <div class="squash-drawer${openCls}">
+            <div class="squash-drawer-title">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <rect x="1.5" y="1.5" width="9" height="9" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M3.5 6H8.5" stroke="currentColor" stroke-width="1.6"/>
+              </svg>
+              <span>分支汇流纪要（点击上方紫色印章可收起）</span>
+            </div>
+            <ul class="squash-list">${listItems}</ul>
+          </div>
+        `;
+      }
+
+      let codeHtml = '';
+      if (card.code) {
+        codeHtml = `
+          <div class="code-sheet">
+            <div class="code-sheet-bar">
+              <span>${escapeHtml(card.code.filename)}</span>
+              <span>${escapeHtml(card.code.lang)}</span>
+            </div>
+            <pre><code>${card.code.lines}</code></pre>
+          </div>
+        `;
+      }
+
+      let inlineAskHtml = '';
+      if (state.activeAskTarget && state.activeAskTarget.nodeId === card.id) {
+        inlineAskHtml = buildInlineAskHtml(state.activeAskTarget);
+      }
+
+      fragments.push(`
+        <article class="main-card" id="node-${card.id}" data-node-id="${card.id}" data-kind="main">
+          <div class="seq-rail" data-pan-handle="true" title="按住拖动可平移看板">
+            <div class="seq-num">${escapeHtml(card.seq)}</div>
+            <div class="rail-tag">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="2.5" height="2.5" fill="#FFFFFF"/>
+                <rect x="8.5" y="2" width="2.5" height="2.5" fill="#FFFFFF"/>
+                <rect x="2" y="6" width="2.5" height="2.5" fill="#FFFFFF"/>
+                <rect x="8.5" y="6" width="2.5" height="2.5" fill="#FFFFFF"/>
+                <rect x="2" y="10" width="2.5" height="2.5" fill="#FFFFFF"/>
+                <rect x="8.5" y="10" width="2.5" height="2.5" fill="#FFFFFF"/>
+              </svg>
+              <span>主讲页</span>
+            </div>
+          </div>
+          <div class="main-card-content">
+            <div class="card-top-bar">
+              <span class="chapter-pill">第 ${escapeHtml(card.seq)} 讲 / MiniMax-M4</span>
+              ${squashStampHtml}
+            </div>
+            ${squashDrawerHtml}
+            <div class="question-row">
+              <span class="q-badge">问</span>
+              <h2 class="lecture-question">${escapeHtml(card.question)}</h2>
+            </div>
+            <div class="lecture-body" id="body-${card.id}">
+              ${paragraphsHtml}
+            </div>
+            ${codeHtml}
+            <div class="card-foot-bar">
+              <span class="foot-meta">已划出 ${termCount} 处柠檬黄考点（点击即贴出追问）</span>
+              <button type="button" class="btn-add-note" data-action="open-custom-ask" data-node-id="${card.id}" data-node-type="main">
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path d="M6 1.5V10.5M1.5 6H10.5" stroke="currentColor" stroke-width="2"/>
+                </svg>
+                <span>贴一张追问</span>
+              </button>
+            </div>
+            ${inlineAskHtml}
+          </div>
+        </article>
+      `);
+
+      // 输出属于该主线章节的便利贴树（深度优先，确保窄屏下 P1-1 紧跟在 P1 下方）
+      const chapterStickies = getOrderedStickiesForMain(card.id);
+      for (const st of chapterStickies) {
+        fragments.push(buildStickyHtml(st));
+      }
+    }
+
+    // 2. 主线末端「推进下一章主线」纯净撰写大卡
+    const nextChapterNum = pad2(state.mainCards.length + 1);
+    fragments.push(`
+      <section class="next-chapter-card" id="node-NEXT" data-node-id="NEXT" data-kind="composer">
+        <div class="next-rail" data-pan-handle="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="16" height="16" stroke="#1D3587" stroke-width="2"/>
+            <path d="M10 5.5V14.5M5.5 10H14.5" stroke="#1D3587" stroke-width="2.2"/>
+          </svg>
+          <span class="next-rail-word">续讲</span>
+        </div>
+        <div class="next-body">
+          <div class="clean-context-bar">
+            <span class="clean-pill">推进第 ${nextChapterNum} 讲（纯净主线上下文，零旁路污染）</span>
+            <span class="foot-meta">或右键画圈套索便利贴合并推进</span>
+          </div>
+          <div class="preset-chips">
+            <button type="button" class="preset-chip" data-action="fill-next-q" data-q="如果递归树是二叉树后序遍历（左右根），显式栈状态帧该怎么区分展开与汇总阶段？">追问示例：二叉树后序遍历的状态帧设计</button>
+            <button type="button" class="preset-chip" data-action="fill-next-q" data-q="除了显式工作栈，蹦床函数（Trampoline）能不能在 JS 里解决深递归栈溢出？">追问示例：蹦床函数 Trampoline 对比</button>
+          </div>
+          <form class="next-form-row" id="cleanNextForm">
+            <input
+              type="text"
+              class="hard-input"
+              id="cleanNextInput"
+              placeholder="直接输入下一章主线问题，零旁路污染生成新主讲大卡..."
+              autocomplete="off"
+            />
+            <button type="submit" class="btn-primary-indigo">推进下一章</button>
+          </form>
+        </div>
+      </section>
+    `);
+
+    nodesLayer.innerHTML = fragments.join('');
+
+    // 绑定纯净推进表单
+    const cleanNextForm = document.getElementById('cleanNextForm');
+    if (cleanNextForm) {
+      cleanNextForm.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const inp = document.getElementById('cleanNextInput');
+        const q = (inp.value || '').trim();
+        if (!q) {
+          inp.focus();
+          return;
+        }
+        spawnNextMainCard(q, []);
+      });
+    }
+
+    // 聚焦当前激活的内联追问输入框
+    const inlineInput = document.getElementById('inlineAskInput');
+    if (inlineInput) {
+      inlineInput.focus();
+      inlineInput.setSelectionRange(inlineInput.value.length, inlineInput.value.length);
+    }
+
+    syncMergeDockUI();
+    layoutAndDrawWires();
+  }
+
+  function getOrderedStickiesForMain(mainId) {
+    const result = [];
+    const direct = state.stickies.filter((s) => s.parentId === mainId);
+    function visit(node) {
+      result.push(node);
+      const children = state.stickies.filter((s) => s.parentId === node.id);
+      for (const ch of children) visit(ch);
+    }
+    for (const d of direct) visit(d);
+    return result;
+  }
+
+  function buildStickyHtml(st) {
+    const isSelected = state.selectedStickyIds.includes(st.id);
+    const depthCls = st.depth >= 2 ? ' is-depth-2' : '';
+    const selCls = isSelected ? ' is-selected' : '';
+    const mergedToSeq = isStickyMergedIntoAnyMain(st.id);
+    const mergedTagHtml = mergedToSeq
+      ? `<span class="sticky-merged-tag">已汇入 ${mergedToSeq} 讲</span>`
+      : `<span class="foot-meta">${st.depth >= 2 ? '二级深挖贴' : '一级追问贴'}</span>`;
+
+    let inlineAskHtml = '';
+    if (state.activeAskTarget && state.activeAskTarget.nodeId === st.id) {
+      inlineAskHtml = `<div style="padding:0 10px 10px">${buildInlineAskHtml(state.activeAskTarget)}</div>`;
+    }
+
+    return `
+      <aside class="sticky-note${depthCls}${selCls}" id="node-${st.id}" data-node-id="${st.id}" data-kind="sticky">
+        <div class="sticky-head" data-pan-handle="true">
+          <div class="sticky-id-group">
+            <span class="sticky-id">${escapeHtml(st.id)}</span>
+            <span class="anchor-chip" title="锚定考点：${escapeHtml(st.anchorTerm)}">${escapeHtml(st.anchorTerm)}</span>
+          </div>
+          <button type="button" class="btn-lasso-toggle" data-action="toggle-select" data-sticky-id="${st.id}">
+            ${isSelected ? '已圈入' : '圈入'}
+          </button>
+        </div>
+        <div class="sticky-body">
+          <p class="sticky-q">问：「${escapeHtml(st.question)}」</p>
+          <p class="sticky-a" id="body-${st.id}">${renderMarkedContent(st.answerHtml, st.id, 'sticky')}</p>
+          <div class="sticky-foot">
+            ${mergedTagHtml}
+            <button type="button" class="btn-sticky-reply" data-action="open-custom-ask" data-node-id="${st.id}" data-node-type="sticky">
+              <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path d="M6 1.5V10.5M1.5 6H10.5" stroke="currentColor" stroke-width="2"/>
+              </svg>
+              <span>继续追问</span>
+            </button>
+          </div>
+        </div>
+        ${inlineAskHtml}
+      </aside>
+    `;
+  }
+
+  function buildInlineAskHtml(target) {
+    return `
+      <form class="inline-ask-box" id="inlineAskForm">
+        <div class="ask-box-head">
+          <span class="ask-anchor-badge">锚定考点：「${escapeHtml(target.anchorTerm)}」</span>
+          <button type="button" class="ask-close-btn" data-action="close-ask" aria-label="关闭追问框">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2 2L10 10M10 2L2 10" stroke="#111318" stroke-width="2"/>
+            </svg>
+          </button>
+        </div>
+        <input
+          type="text"
+          class="hard-input"
+          id="inlineAskInput"
+          value="${escapeHtml(target.prefill)}"
+          placeholder="输入你的旁路追问，回车立即贴出新便利贴..."
+          autocomplete="off"
+        />
+        <div class="ask-actions">
+          <span class="ask-hint-meta">DeepSeek-V4.1-Flash 极速解答 / Enter 发送</span>
+          <button type="submit" class="btn-primary-indigo">啪！贴出便利贴</button>
+        </div>
+      </form>
+    `;
+  }
+
+  // ================= 自动防重叠空间排布引擎（竖向主线轨 / 横向主线轨） =================
+  const nodeBoxes = new Map();
+
+  function layoutAndDrawWires() {
+    if (window.matchMedia('(max-width: 768px)').matches) {
+      wiresSvg.innerHTML = '';
+      return;
+    }
+
+    nodeBoxes.clear();
+
+    // 先读取所有节点的真实渲染尺寸
+    const dims = new Map();
+    for (const el of nodesLayer.children) {
+      const id = el.getAttribute('data-node-id');
+      if (!id) continue;
+      dims.set(id, { w: el.offsetWidth, h: el.offsetHeight, el });
+    }
+
+    if (state.orientation === 'vertical') {
+      layoutVerticalMode(dims);
+    } else {
+      layoutHorizontalMode(dims);
+    }
+
+    // 应用坐标
+    for (const [id, box] of nodeBoxes.entries()) {
+      const d = dims.get(id);
+      if (d && d.el) {
+        d.el.style.left = `${Math.round(box.x)}px`;
+        d.el.style.top = `${Math.round(box.y)}px`;
+      }
+    }
+
+    drawAllWires();
+  }
+
+  // 模式 A：左主线自上而下 + 右侧多级便利贴树
+  function layoutVerticalMode(dims) {
+    const MAIN_X = 48;
+    const L1_X = 648;
+    const DEPTH_STEP_X = 374;
+    const STICKY_GAP_Y = 14;
+    const CHAPTER_GAP_Y = 34;
+
+    let cursorY = 22;
+
+    function measureStickySubtreeH(stId) {
+      const d = dims.get(stId) || { w: 326, h: 150 };
+      const children = state.stickies.filter((s) => s.parentId === stId);
+      if (children.length === 0) return d.h;
+      let childrenTotal = 0;
+      children.forEach((ch, idx) => {
+        if (idx > 0) childrenTotal += STICKY_GAP_Y;
+        childrenTotal += measureStickySubtreeH(ch.id);
+      });
+      return Math.max(d.h, childrenTotal);
+    }
+
+    function placeStickySubtree(st, startY) {
+      const d = dims.get(st.id) || { w: 326, h: 150 };
+      const x = L1_X + (st.depth - 1) * DEPTH_STEP_X;
+      const subH = measureStickySubtreeH(st.id);
+      nodeBoxes.set(st.id, { x, y: startY, w: d.w, h: d.h });
+
+      const children = state.stickies.filter((s) => s.parentId === st.id);
+      let childY = startY;
+      for (const ch of children) {
+        const chSubH = measureStickySubtreeH(ch.id);
+        placeStickySubtree(ch, childY);
+        childY += chSubH + STICKY_GAP_Y;
+      }
+      return subH;
+    }
+
+    for (const card of state.mainCards) {
+      const md = dims.get(card.id) || { w: 516, h: 310 };
+      nodeBoxes.set(card.id, { x: MAIN_X, y: cursorY, w: md.w, h: md.h });
+
+      const directStickies = state.stickies.filter((s) => s.parentId === card.id);
+      let stickyY = cursorY;
+      for (const st of directStickies) {
+        const usedH = placeStickySubtree(st, stickyY);
+        stickyY += usedH + STICKY_GAP_Y;
+      }
+      const treeTotalH = directStickies.length > 0 ? stickyY - cursorY - STICKY_GAP_Y : 0;
+      const bandH = Math.max(md.h, treeTotalH);
+      cursorY += bandH + CHAPTER_GAP_Y;
+    }
+
+    const nextDim = dims.get('NEXT');
+    if (nextDim) {
+      nodeBoxes.set('NEXT', { x: MAIN_X, y: cursorY + 6, w: nextDim.w, h: nextDim.h });
+    }
+  }
+
+  // 模式 B：顶主线自左向右 + 下方多级便利贴树
+  function layoutHorizontalMode(dims) {
+    const MAIN_Y = 26;
+    const STICKY_TOP_GAP = 54;
+    const DEPTH_GAP_Y = 38;
+    const STICKY_GAP_X = 18;
+    const CHAPTER_GAP_X = 76;
+
+    let cursorX = 48;
+
+    function measureStickySubtreeW(stId) {
+      const d = dims.get(stId) || { w: 326, h: 150 };
+      const children = state.stickies.filter((s) => s.parentId === stId);
+      if (children.length === 0) return d.w;
+      let childrenTotalW = 0;
+      children.forEach((ch, idx) => {
+        if (idx > 0) childrenTotalW += STICKY_GAP_X;
+        childrenTotalW += measureStickySubtreeW(ch.id);
+      });
+      return Math.max(d.w, childrenTotalW);
+    }
+
+    function placeStickySubtreeH(st, startX, startY) {
+      const d = dims.get(st.id) || { w: 326, h: 150 };
+      const subW = measureStickySubtreeW(st.id);
+      nodeBoxes.set(st.id, { x: startX, y: startY, w: d.w, h: d.h });
+
+      const children = state.stickies.filter((s) => s.parentId === st.id);
+      let childX = startX;
+      const childY = startY + d.h + DEPTH_GAP_Y;
+      for (const ch of children) {
+        const chW = placeStickySubtreeH(ch, childX, childY);
+        childX += chW + STICKY_GAP_X;
+      }
+      return subW;
+    }
+
+    for (const card of state.mainCards) {
+      const md = dims.get(card.id) || { w: 516, h: 310 };
+      nodeBoxes.set(card.id, { x: cursorX, y: MAIN_Y, w: md.w, h: md.h });
+
+      const directStickies = state.stickies.filter((s) => s.parentId === card.id);
+      let stickyX = cursorX;
+      const l1Y = MAIN_Y + md.h + STICKY_TOP_GAP;
+
+      for (const st of directStickies) {
+        const usedW = placeStickySubtreeH(st, stickyX, l1Y);
+        stickyX += usedW + STICKY_GAP_X;
+      }
+
+      const treeTotalW = directStickies.length > 0 ? stickyX - cursorX - STICKY_GAP_X : 0;
+      const bandW = Math.max(md.w, treeTotalW);
+      cursorX += bandW + CHAPTER_GAP_X;
+    }
+
+    const nextDim = dims.get('NEXT');
+    if (nextDim) {
+      nodeBoxes.set('NEXT', { x: cursorX, y: MAIN_Y, w: nextDim.w, h: nextDim.h });
+    }
+  }
+
+  // ================= 硬边折线与电光紫合并虚线绘制 =================
+  function roundedOrthoPath(pts, radius = 8) {
+    if (pts.length < 2) return '';
+    let d = `M ${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const prev = pts[i - 1];
+      const curr = pts[i];
+      const next = pts[i + 1];
+      const dx1 = curr[0] - prev[0];
+      const dy1 = curr[1] - prev[1];
+      const len1 = Math.hypot(dx1, dy1);
+      const dx2 = next[0] - curr[0];
+      const dy2 = next[1] - curr[1];
+      const len2 = Math.hypot(dx2, dy2);
+      const r = Math.min(radius, len1 / 2, len2 / 2);
+      if (r < 1) {
+        d += ` L ${curr[0]} ${curr[1]}`;
+      } else {
+        const pA = [curr[0] - (dx1 / len1) * r, curr[1] - (dy1 / len1) * r];
+        const pB = [curr[0] + (dx2 / len2) * r, curr[1] + (dy2 / len2) * r];
+        d += ` L ${pA[0].toFixed(1)} ${pA[1].toFixed(1)} Q ${curr[0].toFixed(1)} ${curr[1].toFixed(1)} ${pB[0].toFixed(1)} ${pB[1].toFixed(1)}`;
+      }
+    }
+    const last = pts[pts.length - 1];
+    d += ` L ${last[0].toFixed(1)} ${last[1].toFixed(1)}`;
+    return d;
+  }
+
+  function drawAllWires() {
+    const svgParts = [
+      `<defs>
+        <marker id="arrowIndigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 1 1 L 9 5 L 1 9 z" fill="#1D3587"/>
+        </marker>
+        <marker id="arrowInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5 z" fill="#111318"/>
+        </marker>
+        <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 1 1 L 9 5 L 1 9 z" fill="#6D28D9"/>
+        </marker>
+      </defs>`
+    ];
+
+    const isVert = state.orientation === 'vertical';
+
+    // 1. 主线大卡串联轨道线（瑞士信号靛青粗实线）
+    const spineSequence = [...state.mainCards.map((m) => m.id), 'NEXT'];
+    for (let i = 0; i < spineSequence.length - 1; i++) {
+      const a = nodeBoxes.get(spineSequence[i]);
+      const b = nodeBoxes.get(spineSequence[i + 1]);
+      if (!a || !b) continue;
+      const isToComposer = spineSequence[i + 1] === 'NEXT';
+      const dashAttr = isToComposer ? ' stroke-dasharray="6 5"' : '';
+
+      if (isVert) {
+        const x = a.x + 34; // 对齐左侧 68px 巨字序号轨中轴
+        const y1 = a.y + a.h;
+        const y2 = b.y - 3;
+        svgParts.push(
+          `<path d="M ${x} ${y1} L ${x} ${y2}" fill="none" stroke="#1D3587" stroke-width="3"${dashAttr} marker-end="url(#arrowIndigo)"/>`
+        );
+      } else {
+        const x1 = a.x + a.w;
+        const y1 = a.y + 44;
+        const x2 = b.x - 4;
+        const y2 = b.y + 44;
+        svgParts.push(
+          `<path d="M ${x1} ${y1} L ${x2} ${y2}" fill="none" stroke="#1D3587" stroke-width="3"${dashAttr} marker-end="url(#arrowIndigo)"/>`
+        );
+      }
+    }
+
+    // 2. 旁路追问分叉线（硬边墨黑实线）
+    for (const st of state.stickies) {
+      const pBox = nodeBoxes.get(st.parentId);
+      const cBox = nodeBoxes.get(st.id);
+      if (!pBox || !cBox) continue;
+
+      if (isVert) {
+        const startX = pBox.x + pBox.w;
+        const startY = st.parentType === 'main'
+          ? Math.min(pBox.y + pBox.h - 24, Math.max(pBox.y + 56, cBox.y + 24))
+          : pBox.y + 38;
+        const endX = cBox.x - 3;
+        const endY = cBox.y + 22;
+        const midX = startX + 26;
+        const pathD = roundedOrthoPath([
+          [startX, startY],
+          [midX, startY],
+          [midX, endY],
+          [endX, endY]
+        ], 7);
+        svgParts.push(
+          `<circle cx="${startX}" cy="${startY}" r="3.5" fill="#FFE033" stroke="#111318" stroke-width="1.5"/>`,
+          `<path d="${pathD}" fill="none" stroke="#111318" stroke-width="1.8" marker-end="url(#arrowInk)"/>`
+        );
+      } else {
+        const startX = st.parentType === 'main'
+          ? Math.min(pBox.x + pBox.w - 30, Math.max(pBox.x + 84, cBox.x + 40))
+          : pBox.x + 56;
+        const startY = pBox.y + pBox.h;
+        const endX = cBox.x + 40;
+        const endY = cBox.y - 3;
+        const midY = startY + 22;
+        const pathD = roundedOrthoPath([
+          [startX, startY],
+          [startX, midY],
+          [endX, midY],
+          [endX, endY]
+        ], 7);
+        svgParts.push(
+          `<circle cx="${startX}" cy="${startY}" r="3.5" fill="#FFE033" stroke="#111318" stroke-width="1.5"/>`,
+          `<path d="${pathD}" fill="none" stroke="#111318" stroke-width="1.8" marker-end="url(#arrowInk)"/>`
+        );
+      }
+    }
+
+    // 3. 电光紫套索合并汇流粗虚线（从被收拢便利贴精确绕行空白走廊汇入目标主线大卡！）
+    let maxStickyBottom = 0;
+    for (const st of state.stickies) {
+      const b = nodeBoxes.get(st.id);
+      if (b) maxStickyBottom = Math.max(maxStickyBottom, b.y + b.h);
+    }
+
+    for (const card of state.mainCards) {
+      if (!card.mergedInfo || !card.mergedInfo.fromIds.length) continue;
+      const targetBox = nodeBoxes.get(card.id);
+      if (!targetBox) continue;
+
+      card.mergedInfo.fromIds.forEach((stId, idx) => {
+        const sBox = nodeBoxes.get(stId);
+        const stObj = state.stickies.find((s) => s.id === stId);
+        if (!sBox || !stObj) return;
+
+        if (isVert) {
+          const portX = targetBox.x + targetBox.w + 3;
+          const portY = targetBox.y + 26 + idx * 8;
+
+          let pts;
+          if (stObj.depth >= 2) {
+            // 二级便利贴右侧/下方开阔走廊直接垂直南下再西折汇入主讲卡顶栏印章
+            const startX = sBox.x + sBox.w * 0.55 + idx * 10;
+            const startY = sBox.y + sBox.h;
+            pts = [
+              [startX, startY],
+              [startX, portY],
+              [portX, portY]
+            ];
+            svgParts.push(`<rect x="${startX - 3.5}" y="${startY - 3.5}" width="7" height="7" fill="#6D28D9"/>`);
+          } else {
+            // 一级便利贴走主卡与便利贴列之间的 84px 专属合并总线槽（绝不压任何卡片文字）
+            const startX = sBox.x;
+            const startY = sBox.y + sBox.h - 18;
+            const laneX = targetBox.x + targetBox.w + 42 - idx * 8;
+            pts = [
+              [startX, startY],
+              [laneX, startY],
+              [laneX, portY],
+              [portX, portY]
+            ];
+            svgParts.push(`<rect x="${startX - 3.5}" y="${startY - 3.5}" width="7" height="7" fill="#6D28D9"/>`);
+          }
+
+          const d = roundedOrthoPath(pts, 9);
+          svgParts.push(
+            `<path d="${d}" fill="none" stroke="#6D28D9" stroke-width="2.5" stroke-dasharray="8 5" marker-end="url(#arrowPurple)"/>`
+          );
+        } else {
+          // 横向主线轨：从便利贴底部下潜至底部汇流走廊，向东再北上接入目标主线卡左侧印章口
+          const startX = sBox.x + sBox.w * 0.5;
+          const startY = sBox.y + sBox.h;
+          const busY = maxStickyBottom + 26 + idx * 10;
+          const gutterX = targetBox.x - 28 + idx * 7;
+          const portX = targetBox.x - 3;
+          const portY = targetBox.y + 26 + idx * 8;
+          const d = roundedOrthoPath([
+            [startX, startY],
+            [startX, busY],
+            [gutterX, busY],
+            [gutterX, portY],
+            [portX, portY]
+          ], 9);
+          svgParts.push(
+            `<rect x="${startX - 3.5}" y="${startY - 3.5}" width="7" height="7" fill="#6D28D9"/>`,
+            `<path d="${d}" fill="none" stroke="#6D28D9" stroke-width="2.5" stroke-dasharray="8 5" marker-end="url(#arrowPurple)"/>`
+          );
+        }
+      });
+    }
+
+    wiresSvg.innerHTML = svgParts.join('');
+  }
+
+  // ================= 流式吐字动效（带实时高亮还原与重排） =================
+  function streamTextIntoNode(nodeId, finalRawMarkup, nodeType) {
+    const plainText = finalRawMarkup.replace(/\{\{([^}]+)\}\}/g, '$1');
+    let idx = 0;
+    const step = Math.max(2, Math.ceil(plainText.length / 24));
+
+    const timer = setInterval(() => {
+      idx += step;
+      const bodyEl = document.getElementById(`body-${nodeId}`);
+      if (!bodyEl) {
+        clearInterval(timer);
+        streamingTimers.delete(timer);
+        return;
+      }
+      if (idx >= plainText.length) {
+        clearInterval(timer);
+        streamingTimers.delete(timer);
+        if (nodeType === 'main') {
+          const card = state.mainCards.find((m) => m.id === nodeId);
+          if (card) {
+            bodyEl.innerHTML = card.paragraphs.map((p) => `<p>${renderMarkedContent(p, card.id, 'main')}</p>`).join('');
+          }
+        } else {
+          const st = state.stickies.find((s) => s.id === nodeId);
+          if (st) {
+            bodyEl.innerHTML = renderMarkedContent(st.answerHtml, st.id, 'sticky');
+          }
+        }
+        layoutAndDrawWires();
+      } else {
+        const slice = escapeHtml(plainText.slice(0, idx));
+        bodyEl.innerHTML = nodeType === 'main'
+          ? `<p>${slice}<span class="stream-caret"></span></p>`
+          : `${slice}<span class="stream-caret"></span>`;
+        layoutAndDrawWires();
+      }
+    }, 26);
+
+    streamingTimers.add(timer);
+  }
+
+  // ================= 核心动作：生成旁路追问便利贴 =================
+  function buildSmartStickyReply(anchorTerm, userQuestion) {
+    const known = TERM_KNOWLEDGE[anchorTerm];
+    if (known && userQuestion === known.defaultQ) {
+      return { answerHtml: known.answerHtml, takeaway: known.takeaway };
+    }
+    if (known) {
+      return {
+        answerHtml: `围绕「${escapeHtml(anchorTerm)}」追问切中要害：${known.answerHtml}`,
+        takeaway: known.takeaway
+      };
+    }
+    const cleanAnchor = anchorTerm || '边界分析';
+    return {
+      answerHtml: `针对「${escapeHtml(cleanAnchor)}」：在真实备考与生产实现中，需重点核查{{不变量契约}}在极端输入下是否仍成立，并通过{{复杂度上界验证}}确保时空开销可控。`,
+      takeaway: `围绕「${cleanAnchor}」明确了不变量契约与极端输入下的时空上界。`
+    };
+  }
+
+  function spawnStickyNote(target, questionText) {
+    const parentIsMain = target.nodeType === 'main';
+    let rootMainId = target.nodeId;
+    let depth = 1;
+
+    if (!parentIsMain) {
+      const parentSticky = state.stickies.find((s) => s.id === target.nodeId);
+      if (parentSticky) {
+        rootMainId = parentSticky.rootMainId;
+        depth = Math.min(3, parentSticky.depth + 1);
+      }
+    }
+
+    const newId = `P${state.nextStickyNum++}`;
+    const reply = buildSmartStickyReply(target.anchorTerm, questionText);
+
+    const newSticky = {
+      id: newId,
+      parentId: target.nodeId,
+      parentType: target.nodeType,
+      rootMainId,
+      depth,
+      anchorTerm: target.anchorTerm,
+      question: questionText,
+      answerHtml: reply.answerHtml,
+      takeaway: reply.takeaway
+    };
+
+    state.stickies.push(newSticky);
+    state.activeAskTarget = null;
+    renderBoard();
+    streamTextIntoNode(newId, reply.answerHtml, 'sticky');
+    ensureNodeInView(newId);
+  }
+
+  // ================= 核心动作：生成下一章主线大卡（支持套索合并或纯净推进） =================
+  function spawnNextMainCard(questionText, mergedStickyIds) {
+    const nextNum = state.mainCards.length + 1;
+    const seq = pad2(nextNum);
+    const newCardId = `M${nextNum}`;
+
+    let mergedInfo = null;
+    const pickedStickies = mergedStickyIds
+      .map((id) => state.stickies.find((s) => s.id === id))
+      .filter(Boolean);
+
+    if (pickedStickies.length > 0) {
+      const isSquash = state.mergeMode === 'squash';
+      mergedInfo = {
+        mode: state.mergeMode,
+        fromIds: pickedStickies.map((s) => s.id),
+        label: isSquash
+          ? `已收拢 ${pickedStickies.length} 张便利贴 (Squash)`
+          : `已拼入 ${pickedStickies.length} 张便利贴原文`,
+        items: pickedStickies.map((s) => {
+          if (isSquash) {
+            return `<strong>[${escapeHtml(s.id)} ${escapeHtml(s.anchorTerm)}]</strong> ${escapeHtml(s.takeaway)}`;
+          }
+          const cleanA = s.answerHtml.replace(/\{\{([^}]+)\}\}/g, '$1');
+          return `<strong>[${escapeHtml(s.id)} 原文问：「${escapeHtml(s.question)}」]</strong> ${escapeHtml(cleanA)}`;
+        })
+      };
+    }
+
+    const anchorsSummary = pickedStickies.length > 0
+      ? `综合刚刚收拢的 ${pickedStickies.map((s) => `「${s.anchorTerm}」`).join('、')} 旁路结论：`
+      : '沿着主线直接向纵深推进：';
+
+    const paragraphs = [
+      `${anchorsSummary}处理多阶段复杂递归（例如树后序汇总或回溯搜索）时，单一弹栈动作不足以同时表达「向下递去」与「向上归并」，核心解法是在帧结构内显式编码{{阶段状态机}}，严格遵循{{逆序压栈律}}保证左子树先于右子树出栈执行。`,
+      '当数据规模进一步突破同步单帧时间预算（如浏览器 16.6ms 渲染帧），还可把显式工作栈挂接到时间切片调度器，每次仅消费固定步数便主动让出主线程，实现{{帧级分片调度}}而彻底告别长任务卡顿。'
+    ];
+
+    const code = {
+      filename: `postorder_stage_stack_${seq}.js`,
+      lang: 'JS ES2022',
+      lines: [
+        '<span class="tok-kw">function</span> <span class="tok-fn">postOrderExplicit</span>(root) {',
+        '  <span class="tok-kw">const</span> stack = root ? [{ node: root, stage: 0 }] : [];',
+        '  <span class="tok-kw">const</span> out = [];',
+        '  <span class="tok-kw">while</span> (stack.length > 0) {',
+        '    <span class="tok-kw">const</span> frame = stack.<span class="tok-fn">pop</span>();',
+        '    <span class="tok-kw">if</span> (frame.stage === 0) {',
+        '      stack.<span class="tok-fn">push</span>({ node: frame.node, stage: 1 }); <span class="tok-cm">// 归来汇总帧</span>',
+        '      <span class="tok-kw">if</span> (frame.node.right) stack.<span class="tok-fn">push</span>({ node: frame.node.right, stage: 0 });',
+        '      <span class="tok-kw">if</span> (frame.node.left) stack.<span class="tok-fn">push</span>({ node: frame.node.left, stage: 0 });',
+        '    } <span class="tok-kw">else</span> out.<span class="tok-fn">push</span>(frame.node.val);',
+        '  }',
+        '  <span class="tok-kw">return</span> out;',
+        '}'
+      ].join('\n')
+    };
+
+    const newCard = {
+      id: newCardId,
+      seq,
+      question: questionText,
+      paragraphs,
+      code,
+      mergedInfo,
+      squashOpen: Boolean(mergedInfo)
+    };
+
+    state.mainCards.push(newCard);
+    state.selectedStickyIds = [];
+    mergeQuestionInput.value = '';
+
+    renderBoard();
+    streamTextIntoNode(newCardId, paragraphs.join(' '), 'main');
+    ensureNodeInView(newCardId);
+  }
+
+  function ensureNodeInView(nodeId) {
+    if (window.matchMedia('(max-width: 768px)').matches) {
+      const el = document.getElementById(`node-${nodeId}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    const box = nodeBoxes.get(nodeId);
+    if (!box) return;
+    const vw = boardViewport.clientWidth;
+    const vh = boardViewport.clientHeight;
+    const screenLeft = state.panX + box.x * state.scale;
+    const screenTop = state.panY + box.y * state.scale;
+    const screenRight = screenLeft + box.w * state.scale;
+    const screenBottom = screenTop + box.h * state.scale;
+
+    const pad = 44;
+    if (screenRight > vw - pad) {
+      state.panX -= (screenRight - (vw - pad));
+    }
+    if (screenLeft < pad) {
+      state.panX += (pad - screenLeft);
+    }
+    if (screenBottom > vh - pad) {
+      state.panY -= (screenBottom - (vh - pad));
+    }
+    if (screenTop < pad) {
+      state.panY += (pad - screenTop);
+    }
+    applyStageTransform();
+  }
+
+  // ================= 底部合并台状态同步 =================
+  function syncMergeDockUI() {
+    const count = state.selectedStickyIds.length;
+    if (count === 0) {
+      mergeDock.classList.remove('is-active');
+      return;
+    }
+
+    mergeDock.classList.add('is-active');
+    mergeCountLabel.textContent = `已圈选 ${count} 张便利贴`;
+
+    selectedTagsWrap.innerHTML = state.selectedStickyIds
+      .map((id) => {
+        const st = state.stickies.find((s) => s.id === id);
+        if (!st) return '';
+        return `
+          <span class="sel-sticky-pill">
+            <span>${escapeHtml(st.id)} ${escapeHtml(st.anchorTerm)}</span>
+            <button type="button" class="sel-remove-btn" data-action="remove-sel" data-sticky-id="${st.id}" title="移出圈选">×</button>
+          </span>
+        `;
+      })
+      .join('');
+
+    if (!mergeQuestionInput.value.trim()) {
+      const terms = state.selectedStickyIds
+        .map((id) => state.stickies.find((s) => s.id === id))
+        .filter(Boolean)
+        .map((s) => s.anchorTerm);
+      mergeQuestionInput.value = `结合「${terms.join('」与「')}」的结论，如果是多阶段树后序遍历该怎么设计显式状态帧？`;
+    }
+  }
+
+  function toggleStickySelection(stickyId, forceState) {
+    const idx = state.selectedStickyIds.indexOf(stickyId);
+    const shouldSelect = typeof forceState === 'boolean' ? forceState : idx === -1;
+    if (shouldSelect && idx === -1) {
+      state.selectedStickyIds.push(stickyId);
+    } else if (!shouldSelect && idx !== -1) {
+      state.selectedStickyIds.splice(idx, 1);
+    }
+
+    // 局部即时更新便利贴「向上立起」样式，保证 60fps 生猛反馈！
+    const el = document.getElementById(`node-${stickyId}`);
+    if (el) {
+      const nowSelected = state.selectedStickyIds.includes(stickyId);
+      el.classList.toggle('is-selected', nowSelected);
+      const btn = el.querySelector('.btn-lasso-toggle');
+      if (btn) btn.textContent = nowSelected ? '已圈入' : '圈入';
+    }
+    syncMergeDockUI();
+  }
+
+  // ================= 事件委托（卡片点击、考点点击、追问表单） =================
+  nodesLayer.addEventListener('click', (ev) => {
+    const actionBtn = ev.target.closest('[data-action]');
+    if (!actionBtn) return;
+    const action = actionBtn.getAttribute('data-action');
+
+    if (action === 'ask-term') {
+      const nodeId = actionBtn.getAttribute('data-node-id');
+      const nodeType = actionBtn.getAttribute('data-node-type');
+      const term = actionBtn.getAttribute('data-term');
+      const prefill = TERM_KNOWLEDGE[term]
+        ? TERM_KNOWLEDGE[term].defaultQ
+        : `关于「${term}」，在边界场景与底层实现上还有什么关键坑点？`;
+      state.activeAskTarget = { nodeId, nodeType, anchorTerm: term, prefill };
+      renderBoard();
+      return;
+    }
+
+    if (action === 'open-custom-ask') {
+      const nodeId = actionBtn.getAttribute('data-node-id');
+      const nodeType = actionBtn.getAttribute('data-node-type');
+      let defaultAnchor = '自由追问';
+      if (nodeType === 'sticky') {
+        const st = state.stickies.find((s) => s.id === nodeId);
+        if (st) defaultAnchor = st.anchorTerm;
+      } else {
+        const card = state.mainCards.find((m) => m.id === nodeId);
+        if (card) {
+          const firstMatch = card.paragraphs.join(' ').match(/\{\{([^}]+)\}\}/);
+          if (firstMatch) defaultAnchor = firstMatch[1];
+        }
+      }
+      state.activeAskTarget = {
+        nodeId,
+        nodeType,
+        anchorTerm: defaultAnchor,
+        prefill: ''
+      };
+      renderBoard();
+      return;
+    }
+
+    if (action === 'close-ask') {
+      state.activeAskTarget = null;
+      renderBoard();
+      return;
+    }
+
+    if (action === 'toggle-select') {
+      const stickyId = actionBtn.getAttribute('data-sticky-id');
+      toggleStickySelection(stickyId);
+      return;
+    }
+
+    if (action === 'toggle-squash') {
+      const cardId = actionBtn.getAttribute('data-card-id');
+      const card = state.mainCards.find((m) => m.id === cardId);
+      if (card) {
+        card.squashOpen = !card.squashOpen;
+        renderBoard();
+      }
+      return;
+    }
+
+    if (action === 'fill-next-q') {
+      const q = actionBtn.getAttribute('data-q') || '';
+      const inp = document.getElementById('cleanNextInput');
+      if (inp) {
+        inp.value = q;
+        inp.focus();
+      }
+    }
+  });
+
+  nodesLayer.addEventListener('submit', (ev) => {
+    if (ev.target && ev.target.id === 'inlineAskForm') {
+      ev.preventDefault();
+      const inp = document.getElementById('inlineAskInput');
+      const q = (inp && inp.value ? inp.value : '').trim();
+      if (!q || !state.activeAskTarget) return;
+      spawnStickyNote(state.activeAskTarget, q);
+    }
+  });
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      if (state.activeAskTarget) {
+        state.activeAskTarget = null;
+        renderBoard();
+      }
+      document.getElementById('newTopicModal').classList.remove('is-open');
+    }
+  });
+
+  // ================= 左键拖拽平移 + 滚轮平移/Ctrl缩放 + 右键手绘套索画圈 =================
+  let isPanning = false;
+  let panStartX = 0;
+  let panStartY = 0;
+  let originPanX = 0;
+  let originPanY = 0;
+
+  let isLassoing = false;
+  let lassoPoints = [];
+  let lassoPreSelected = [];
+  let lassoSweptSet = new Set();
+
+  function isEditableElement(el) {
+    if (!el) return false;
+    return Boolean(el.closest('input, textarea, select, [contenteditable="true"]'));
+  }
+
+  function isInteractiveControl(el) {
+    if (!el) return false;
+    return Boolean(el.closest('button, input, textarea, select, a, pre, code, .inline-ask-box'));
+  }
+
+  // 屏蔽画布区原生右键菜单，输入框内完整保留原生右键
+  boardViewport.addEventListener('contextmenu', (ev) => {
+    if (isEditableElement(ev.target)) return;
+    ev.preventDefault();
+  });
+
+  // 几何碰撞检测：套索折线扫过便利贴矩形 或 套索多边形包围便利贴中心
+  function pointInRect(px, py, rect) {
+    return px >= rect.left && px <= rect.right && py >= rect.top && py <= rect.bottom;
+  }
+
+  function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+    const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) =>
+      (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
+    return (
+      ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) &&
+      ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy)
+    );
+  }
+
+  function segmentIntersectsRect(x1, y1, x2, y2, r) {
+    if (pointInRect(x1, y1, r) || pointInRect(x2, y2, r)) return true;
+    return (
+      segmentsIntersect(x1, y1, x2, y2, r.left, r.top, r.right, r.top) ||
+      segmentsIntersect(x1, y1, x2, y2, r.right, r.top, r.right, r.bottom) ||
+      segmentsIntersect(x1, y1, x2, y2, r.right, r.bottom, r.left, r.bottom) ||
+      segmentsIntersect(x1, y1, x2, y2, r.left, r.bottom, r.left, r.top)
+    );
+  }
+
+  function pointInPolygon(px, py, poly) {
+    if (poly.length < 3) return false;
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1];
+      const xj = poly[j][0], yj = poly[j][1];
+      const intersect = ((yi > py) !== (yj > py)) &&
+        (px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-7) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function evaluateLassoHits() {
+    const stickyEls = nodesLayer.querySelectorAll('.sticky-note');
+    stickyEls.forEach((el) => {
+      const id = el.getAttribute('data-node-id');
+      const r = el.getBoundingClientRect();
+      let hit = false;
+
+      // 1. 套索轨迹任意线段扫过便利贴（扫到立即向上立起！）
+      for (let i = 1; i < lassoPoints.length; i++) {
+        const p0 = lassoPoints[i - 1];
+        const p1 = lassoPoints[i];
+        if (segmentIntersectsRect(p0[0], p0[1], p1[0], p1[1], r)) {
+          hit = true;
+          break;
+        }
+      }
+
+      // 2. 或套索多边形圈住了便利贴中心点
+      if (!hit && lassoPoints.length >= 3) {
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        if (pointInPolygon(cx, cy, lassoPoints)) {
+          hit = true;
+        }
+      }
+
+      if (hit) {
+        lassoSweptSet.add(id);
+      }
+
+      const shouldBeSelected = lassoPreSelected.includes(id) || lassoSweptSet.has(id);
+      toggleStickySelection(id, shouldBeSelected);
+    });
+
+    lassoHudText.textContent = `套索画圈中：已扫中 ${state.selectedStickyIds.length} 张便利贴`;
+  }
+
+  boardViewport.addEventListener('mousedown', (ev) => {
+    if (window.matchMedia('(max-width: 768px)').matches) return;
+
+    // 右键：启动手绘套索画圈
+    if (ev.button === 2) {
+      if (isEditableElement(ev.target)) return;
+      ev.preventDefault();
+      isLassoing = true;
+      lassoPoints = [[ev.clientX, ev.clientY]];
+      lassoPreSelected = [...state.selectedStickyIds];
+      lassoSweptSet = new Set();
+      boardViewport.classList.add('is-lassoing');
+      lassoPolygon.style.display = 'block';
+      lassoPolygon.setAttribute('points', `${ev.clientX},${ev.clientY - 58}`);
+      lassoHud.classList.add('is-visible');
+      lassoHudText.textContent = `套索画圈中：已扫中 ${state.selectedStickyIds.length} 张便利贴`;
+      return;
+    }
+
+    // 左键：桌面空白处或卡片序号栏/便利贴顶栏拖拽平移
+    if (ev.button === 0) {
+      if (isInteractiveControl(ev.target)) return;
+      const onBackground = ev.target === boardViewport || ev.target === boardStage || ev.target === nodesLayer;
+      const onHandle = Boolean(ev.target.closest('[data-pan-handle="true"]'));
+      if (!onBackground && !onHandle) return;
+
+      ev.preventDefault();
+      isPanning = true;
+      panStartX = ev.clientX;
+      panStartY = ev.clientY;
+      originPanX = state.panX;
+      originPanY = state.panY;
+      boardViewport.classList.add('is-panning');
+    }
+  });
+
+  window.addEventListener('mousemove', (ev) => {
+    if (isPanning) {
+      state.panX = originPanX + (ev.clientX - panStartX);
+      state.panY = originPanY + (ev.clientY - panStartY);
+      applyStageTransform();
+      return;
+    }
+
+    if (isLassoing) {
+      const last = lassoPoints[lassoPoints.length - 1];
+      if (Math.hypot(ev.clientX - last[0], ev.clientY - last[1]) >= 5) {
+        lassoPoints.push([ev.clientX, ev.clientY]);
+        const polyAttr = lassoPoints.map((p) => `${p[0]},${p[1] - 58}`).join(' ');
+        lassoPolygon.setAttribute('points', polyAttr);
+        evaluateLassoHits();
+      }
+    }
+  });
+
+  window.addEventListener('mouseup', (ev) => {
+    if (isPanning) {
+      isPanning = false;
+      boardViewport.classList.remove('is-panning');
+    }
+
+    if (isLassoing) {
+      isLassoing = false;
+      boardViewport.classList.remove('is-lassoing');
+      lassoPolygon.style.display = 'none';
+      lassoPolygon.setAttribute('points', '');
+      lassoHud.classList.remove('is-visible');
+
+      // 若用户只是右键单击了某张便利贴（未拉出长轨迹），直接切换该便利贴圈入状态
+      const movedDist = lassoPoints.length > 1
+        ? Math.hypot(
+            lassoPoints[lassoPoints.length - 1][0] - lassoPoints[0][0],
+            lassoPoints[lassoPoints.length - 1][1] - lassoPoints[0][1]
+          )
+        : 0;
+      if (lassoPoints.length <= 3 && movedDist < 10) {
+        const hitEl = document.elementFromPoint(ev.clientX, ev.clientY);
+        const stickyCard = hitEl ? hitEl.closest('.sticky-note') : null;
+        if (stickyCard) {
+          toggleStickySelection(stickyCard.getAttribute('data-node-id'));
+        }
+      } else {
+        evaluateLassoHits();
+      }
+
+      if (state.selectedStickyIds.length > 0) {
+        mergeQuestionInput.focus();
+      }
+    }
+  });
+
+  // 滚轮平移 + Ctrl/Meta 滚轮缩放
+  boardViewport.addEventListener('wheel', (ev) => {
+    if (window.matchMedia('(max-width: 768px)').matches) return;
+    if (ev.target.closest('pre')) return;
+    ev.preventDefault();
+
+    if (ev.ctrlKey || ev.metaKey) {
+      const rect = boardViewport.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      const my = ev.clientY - rect.top;
+      const zoomFactor = ev.deltaY < 0 ? 1.09 : 0.92;
+      zoomAtPoint(state.scale * zoomFactor, mx, my);
+    } else {
+      state.panX -= ev.deltaX;
+      state.panY -= ev.deltaY;
+      applyStageTransform();
+    }
+  }, { passive: false });
+
+  function zoomAtPoint(nextScaleRaw, pivotX, pivotY) {
+    const nextScale = Math.min(1.8, Math.max(0.45, nextScaleRaw));
+    const worldX = (pivotX - state.panX) / state.scale;
+    const worldY = (pivotY - state.panY) / state.scale;
+    state.scale = nextScale;
+    state.panX = pivotX - worldX * state.scale;
+    state.panY = pivotY - worldY * state.scale;
+    applyStageTransform();
+  }
+
+  // ================= 顶部指挥栏按钮与合并台控制 =================
+  btnDirVertical.addEventListener('click', () => {
+    if (state.orientation === 'vertical') return;
+    state.orientation = 'vertical';
+    btnDirVertical.classList.add('is-active');
+    btnDirHorizontal.classList.remove('is-active');
+    state.panX = 16;
+    state.panY = 10;
+    state.scale = 1;
+    applyStageTransform();
+    layoutAndDrawWires();
+  });
+
+  btnDirHorizontal.addEventListener('click', () => {
+    if (state.orientation === 'horizontal') return;
+    state.orientation = 'horizontal';
+    btnDirHorizontal.classList.add('is-active');
+    btnDirVertical.classList.remove('is-active');
+    state.panX = 16;
+    state.panY = 10;
+    state.scale = 0.88;
+    applyStageTransform();
+    layoutAndDrawWires();
+  });
+
+  btnZoomOut.addEventListener('click', () => {
+    zoomAtPoint(state.scale - 0.1, boardViewport.clientWidth / 2, boardViewport.clientHeight / 2);
+  });
+
+  btnZoomIn.addEventListener('click', () => {
+    zoomAtPoint(state.scale + 0.1, boardViewport.clientWidth / 2, boardViewport.clientHeight / 2);
+  });
+
+  btnZoomPct.addEventListener('click', () => {
+    zoomAtPoint(1, boardViewport.clientWidth / 2, boardViewport.clientHeight / 2);
+  });
+
+  btnFitReset.addEventListener('click', () => {
+    state.panX = 16;
+    state.panY = 10;
+    state.scale = state.orientation === 'horizontal' ? 0.88 : 1;
+    applyStageTransform();
+  });
+
+  // 合并台控制
+  btnModeSquash.addEventListener('click', () => {
+    state.mergeMode = 'squash';
+    btnModeSquash.classList.add('is-active');
+    btnModeFull.classList.remove('is-active');
+  });
+
+  btnModeFull.addEventListener('click', () => {
+    state.mergeMode = 'full';
+    btnModeFull.classList.add('is-active');
+    btnModeSquash.classList.remove('is-active');
+  });
+
+  btnClearSelection.addEventListener('click', () => {
+    state.selectedStickyIds = [];
+    mergeQuestionInput.value = '';
+    renderBoard();
+  });
+
+  selectedTagsWrap.addEventListener('click', (ev) => {
+    const rmBtn = ev.target.closest('[data-action="remove-sel"]');
+    if (!rmBtn) return;
+    const id = rmBtn.getAttribute('data-sticky-id');
+    toggleStickySelection(id, false);
+  });
+
+  mergeForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (state.selectedStickyIds.length === 0) return;
+    const q = mergeQuestionInput.value.trim() || '综合已圈选便利贴的关键约束，推进下一章工程落地实现方案';
+    spawnNextMainCard(q, [...state.selectedStickyIds]);
+  });
+
+  // 新建课题交互
+  const newTopicModal = document.getElementById('newTopicModal');
+  const inputNewTopicName = document.getElementById('inputNewTopicName');
+  const inputNewTopicQ = document.getElementById('inputNewTopicQ');
+
+  document.getElementById('btnNewTopic').addEventListener('click', () => {
+    newTopicModal.classList.add('is-open');
+    inputNewTopicName.focus();
+  });
+
+  document.getElementById('btnCloseModal').addEventListener('click', () => {
+    newTopicModal.classList.remove('is-open');
+  });
+
+  newTopicModal.addEventListener('click', (ev) => {
+    if (ev.target === newTopicModal) newTopicModal.classList.remove('is-open');
+    const preset = ev.target.closest('[data-preset-topic]');
+    if (preset) {
+      const t = preset.getAttribute('data-preset-topic');
+      const q = preset.getAttribute('data-preset-q');
+      if (q === 'RESET_DEMO') {
+        for (const tm of streamingTimers) clearInterval(tm);
+        streamingTimers.clear();
+        state = getInitialState();
+        btnDirVertical.classList.add('is-active');
+        btnDirHorizontal.classList.remove('is-active');
+        applyStageTransform();
+        renderBoard();
+        newTopicModal.classList.remove('is-open');
+        return;
+      }
+      inputNewTopicName.value = t;
+      inputNewTopicQ.value = q;
+    }
+  });
+
+  document.getElementById('btnConfirmNewTopic').addEventListener('click', () => {
+    const topic = inputNewTopicName.value.trim() || '未命名备考课题';
+    const firstQ = inputNewTopicQ.value.trim() || '该课题的核心原理与常见工程边界是什么？';
+    for (const tm of streamingTimers) clearInterval(tm);
+    streamingTimers.clear();
+
+    const p1 = '在浏览器宿主事件循环中，每一轮宏任务执行完毕后都会先清空全部{{微任务队列}}，随后才检查是否到达{{渲染帧时机}}并取出下一条宏任务（如 `setTimeout`）。';
+    const p2 = '因此 `Promise.then` 必然抢在定时器回调之前运行；一旦在微任务内部递归追加微任务引发{{微任务饥饿}}，主线程将被永久劫持，页面重绘与输入事件都会被彻底冻结。';
+
+    state = {
+      topic,
+      orientation: state.orientation,
+      panX: 18,
+      panY: 14,
+      scale: 0.9,
+      mergeMode: 'squash',
+      selectedStickyIds: [],
+      activeAskTarget: null,
+      nextStickyNum: 1,
+      mainCards: [
+        {
+          id: 'M1',
+          seq: '01',
+          question: firstQ,
+          paragraphs: [p1, p2],
+          code: null,
+          mergedInfo: null,
+          squashOpen: false
+        }
+      ],
+      stickies: []
+    };
+    newTopicModal.classList.remove('is-open');
+    applyStageTransform();
+    renderBoard();
+    streamTextIntoNode('M1', `${p1} ${p2}`, 'main');
+  });
+
+  window.addEventListener('resize', () => {
+    layoutAndDrawWires();
+  });
+
+  // 初始化首屏渲染
+  applyStageTransform();
+  renderBoard();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => layoutAndDrawWires());
+  }
+})();
+</script>
+</body>
+</html>

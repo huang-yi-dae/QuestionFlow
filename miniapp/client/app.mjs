@@ -1,0 +1,1833 @@
+// @ts-check
+import {
+  computeBoardLayout,
+  computeRadialLayout,
+  hitTestLassoPolygon,
+  LAYOUT_METRICS,
+  normalizeTheme,
+  normalizeTrunkDirection,
+  normalizeViewMode,
+  screenToWorld,
+} from './canvas-layout-lasso.mjs';
+import { escapeHtml, renderAnswerHtml } from './kp-parser.mjs';
+
+/** @typedef {import('./client-api.js').MiniAppClientAPI} MiniAppClientAPI */
+
+const hostBridge = /** @type {MiniAppClientAPI | undefined} */ (window.miniapp);
+
+// Lock pure Light Mode per user preference
+document.documentElement.dataset.theme = 'light';
+
+const state = {
+  /** @type {any[]} */
+  models: [],
+  /** @type {any} */
+  defaultModel: null,
+  /** @type {any[]} */
+  boards: [],
+  /** @type {any | null} */
+  board: null,
+  /** @type {'pan' | 'lasso'} */
+  tool: 'pan',
+  /** @type {'blueprint' | 'marker'} */
+  theme: 'blueprint',
+  /** @type {'canvas' | 'radial' | 'columns'} */
+  viewMode: 'canvas',
+  /** @type {'vertical' | 'horizontal'} */
+  trunkDirection: 'vertical',
+  /** @type {string | null} */
+  colActiveTrunkId: null,
+  /** @type {string | null} */
+  colActiveL1Id: null,
+  /** @type {Set<string>} */
+  selectedBranchIds: new Set(),
+  /** @type {'squash' | 'raw'} */
+  mergeMode: 'squash',
+  /** @type {Map<string, { anchorKeypoint: string | null, text: string }>} */
+  forkDrafts: new Map(),
+  /** @type {Set<string>} */
+  expandedMergeSummaries: new Set(),
+  /** @type {Map<string, string>} nodeId -> runId */
+  nodeRuns: new Map(),
+  /** @type {Map<string, any[]>} nodeId -> pending permission requests */
+  nodePermissions: new Map(),
+  /** @type {Map<string, number>} nodeId -> measured DOM height */
+  measuredHeights: new Map(),
+  /** @type {ReturnType<typeof computeBoardLayout> | null} */
+  layout: null,
+  sidebarOpen: true,
+  spacePressed: false,
+  /** @type {EventSource | null} */
+  sse: null,
+  viewportSaveTimer: null,
+  toastTimer: null,
+};
+
+// DOM Elements
+const els = {
+  sidebar: /** @type {HTMLElement} */ (document.getElementById('sidebar')),
+  btnToggleSidebar: /** @type {HTMLButtonElement} */ (document.getElementById('btnToggleSidebar')),
+  boardTitleText: /** @type {HTMLElement} */ (document.getElementById('boardTitleText')),
+  btnRenameBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnRenameBoard')),
+  statTrunkCount: /** @type {HTMLElement} */ (document.getElementById('statTrunkCount')),
+  statBranchCount: /** @type {HTMLElement} */ (document.getElementById('statBranchCount')),
+  toolPan: /** @type {HTMLButtonElement} */ (document.getElementById('toolPan')),
+  toolLasso: /** @type {HTMLButtonElement} */ (document.getElementById('toolLasso')),
+  viewCanvas: /** @type {HTMLButtonElement} */ (document.getElementById('viewCanvas')),
+  viewRadial: /** @type {HTMLButtonElement} */ (document.getElementById('viewRadial')),
+  viewColumns: /** @type {HTMLButtonElement} */ (document.getElementById('viewColumns')),
+  dirVertical: /** @type {HTMLButtonElement} */ (document.getElementById('dirVertical')),
+  dirHorizontal: /** @type {HTMLButtonElement} */ (document.getElementById('dirHorizontal')),
+  skinBlueprint: /** @type {HTMLButtonElement} */ (document.getElementById('skinBlueprint')),
+  skinMarker: /** @type {HTMLButtonElement} */ (document.getElementById('skinMarker')),
+  columnsShell: /** @type {HTMLElement} */ (document.getElementById('columnsShell')),
+  colTrunkList: /** @type {HTMLElement} */ (document.getElementById('colTrunkList')),
+  colL1List: /** @type {HTMLElement} */ (document.getElementById('colL1List')),
+  colL2List: /** @type {HTMLElement} */ (document.getElementById('colL2List')),
+  colTrunkCount: /** @type {HTMLElement} */ (document.getElementById('colTrunkCount')),
+  colL1Count: /** @type {HTMLElement} */ (document.getElementById('colL1Count')),
+  colL2Count: /** @type {HTMLElement} */ (document.getElementById('colL2Count')),
+  colL1Title: /** @type {HTMLElement} */ (document.getElementById('colL1Title')),
+  colL2Title: /** @type {HTMLElement} */ (document.getElementById('colL2Title')),
+  btnZoomOut: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomOut')),
+  btnZoomReset: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomReset')),
+  btnZoomIn: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomIn')),
+  btnFocusTrunk: /** @type {HTMLButtonElement} */ (document.getElementById('btnFocusTrunk')),
+  selectTrunkModel: /** @type {HTMLSelectElement} */ (document.getElementById('selectTrunkModel')),
+  selectBranchModel: /** @type {HTMLSelectElement} */ (document.getElementById('selectBranchModel')),
+  btnPushToHost: /** @type {HTMLButtonElement} */ (document.getElementById('btnPushToHost')),
+  btnNewBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnNewBoard')),
+  btnNewStarterBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnNewStarterBoard')),
+  boardList: /** @type {HTMLUListElement} */ (document.getElementById('boardList')),
+  viewport: /** @type {HTMLElement} */ (document.getElementById('viewport')),
+  toastBanner: /** @type {HTMLElement} */ (document.getElementById('toastBanner')),
+  worldStage: /** @type {HTMLElement} */ (document.getElementById('worldStage')),
+  edgesGroup: /** @type {SVGGElement} */ (/** @type {unknown} */ (document.getElementById('edgesGroup'))),
+  nodesLayer: /** @type {HTMLElement} */ (document.getElementById('nodesLayer')),
+  trunkComposer: /** @type {HTMLElement} */ (document.getElementById('trunkComposer')),
+  composerModeText: /** @type {HTMLElement} */ (document.getElementById('composerModeText')),
+  btnSelectLatestBranches: /** @type {HTMLButtonElement} */ (document.getElementById('btnSelectLatestBranches')),
+  composerMergePreview: /** @type {HTMLElement} */ (document.getElementById('composerMergePreview')),
+  trunkForm: /** @type {HTMLFormElement} */ (document.getElementById('trunkForm')),
+  trunkQuestionInput: /** @type {HTMLTextAreaElement} */ (document.getElementById('trunkQuestionInput')),
+  composerFooterTip: /** @type {HTMLElement} */ (document.getElementById('composerFooterTip')),
+  btnSendTrunk: /** @type {HTMLButtonElement} */ (document.getElementById('btnSendTrunk')),
+  lassoPolygon: /** @type {SVGPolygonElement} */ (/** @type {unknown} */ (document.getElementById('lassoPolygon'))),
+  mergeDock: /** @type {HTMLElement} */ (document.getElementById('mergeDock')),
+  mergeCountNum: /** @type {HTMLElement} */ (document.getElementById('mergeCountNum')),
+  btnMergeModeSquash: /** @type {HTMLButtonElement} */ (document.getElementById('btnMergeModeSquash')),
+  btnMergeModeRaw: /** @type {HTMLButtonElement} */ (document.getElementById('btnMergeModeRaw')),
+  btnClearSelection: /** @type {HTMLButtonElement} */ (document.getElementById('btnClearSelection')),
+  mergeChipsList: /** @type {HTMLElement} */ (document.getElementById('mergeChipsList')),
+  mergeDockForm: /** @type {HTMLFormElement} */ (document.getElementById('mergeDockForm')),
+  mergeQuestionInput: /** @type {HTMLInputElement} */ (document.getElementById('mergeQuestionInput')),
+  renameModal: /** @type {HTMLElement} */ (document.getElementById('renameModal')),
+  renameForm: /** @type {HTMLFormElement} */ (document.getElementById('renameForm')),
+  renameInput: /** @type {HTMLInputElement} */ (document.getElementById('renameInput')),
+  btnCancelRename: /** @type {HTMLButtonElement} */ (document.getElementById('btnCancelRename')),
+};
+
+/** @type {Map<string, HTMLElement>} */
+const cardElements = new Map();
+
+const cardResizeObserver = new ResizeObserver((entries) => {
+  let changed = false;
+  for (const entry of entries) {
+    const el = /** @type {HTMLElement} */ (entry.target);
+    const nid = el.dataset.nodeId;
+    if (!nid) continue;
+    const h = Math.ceil(el.offsetHeight);
+    if (h > 30 && state.measuredHeights.get(nid) !== h) {
+      state.measuredHeights.set(nid, h);
+      changed = true;
+    }
+  }
+  if (changed) {
+    applyLayoutAndEdges();
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/* API Helpers                                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * @param {string} path
+ * @param {RequestInit} [init]
+ */
+async function apiFetch(path, init = {}) {
+  const res = await fetch(path, {
+    ...init,
+    headers: {
+      'content-type': 'application/json',
+      ...(init.headers || {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data?.message || data?.error || `HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  return data;
+}
+
+function showToast(text, durationMs = 2800) {
+  els.toastBanner.textContent = text;
+  els.toastBanner.hidden = false;
+  if (state.toastTimer) clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => {
+    els.toastBanner.hidden = true;
+  }, durationMs);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Model Encoding & Selection                                                 */
+/* -------------------------------------------------------------------------- */
+
+function encodeModelKey(sel) {
+  if (!sel || !sel.providerId || !sel.modelId) return '';
+  return `${sel.providerId}::${sel.modelId}`;
+}
+
+function decodeModelKey(key) {
+  if (!key) return null;
+  const idx = key.indexOf('::');
+  if (idx < 0) return null;
+  const providerId = key.slice(0, idx);
+  const modelId = key.slice(idx + 2);
+  return { providerId, modelId };
+}
+
+function renderModelSelects() {
+  const defaultLabel = state.defaultModel?.modelId
+    ? `宿主默认 (${state.defaultModel.modelId})`
+    : '跟随宿主默认模型';
+
+  const buildOptions = (emptyLabel, selectedKey) => {
+    const opts = [`<option value="">${escapeHtml(emptyLabel)}</option>`];
+    for (const m of state.models) {
+      const key = encodeModelKey(m);
+      const isSel = key === selectedKey ? ' selected' : '';
+      const label = m.displayName ? `${m.displayName} (${m.providerId})` : `${m.providerId}/${m.modelId}`;
+      opts.push(`<option value="${escapeHtml(key)}"${isSel}>${escapeHtml(label)}</option>`);
+    }
+    return opts.join('');
+  };
+
+  const trunkKey = encodeModelKey(state.board?.models?.trunk);
+  const branchKey = encodeModelKey(state.board?.models?.branch);
+  els.selectTrunkModel.innerHTML = buildOptions(defaultLabel, trunkKey);
+  els.selectBranchModel.innerHTML = buildOptions('同主线模型', branchKey);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Viewport Transform & Persistence                                           */
+/* -------------------------------------------------------------------------- */
+
+function getViewport() {
+  if (!state.board) return { x: 80, y: 60, k: 1 };
+  if (!state.board.viewport) state.board.viewport = { x: 80, y: 60, k: 1 };
+  return state.board.viewport;
+}
+
+function applyViewportTransform() {
+  const vp = getViewport();
+  els.worldStage.style.transform = `translate(${vp.x}px, ${vp.y}px) scale(${vp.k})`;
+  const gridPx = Math.max(12, Math.round(24 * vp.k));
+  els.viewport.style.backgroundSize = `${gridPx}px ${gridPx}px`;
+  els.viewport.style.backgroundPosition = `${Math.round(vp.x)}px ${Math.round(vp.y)}px`;
+  els.btnZoomReset.textContent = `${Math.round(vp.k * 100)}%`;
+}
+
+function scheduleViewportSave(immediate = false) {
+  if (!state.board) return;
+  if (state.viewportSaveTimer) clearTimeout(state.viewportSaveTimer);
+  const boardId = state.board.id;
+  const viewport = { ...getViewport() };
+
+  const flush = () => {
+    fetch(`/api/boards/${encodeURIComponent(boardId)}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ viewport }),
+      keepalive: immediate,
+    }).catch(() => {});
+  };
+
+  if (immediate) {
+    flush();
+  } else {
+    state.viewportSaveTimer = setTimeout(flush, 420);
+  }
+}
+
+function zoomAroundScreenPoint(newK, screenX, screenY) {
+  const vp = getViewport();
+  const clampedK = Math.max(0.28, Math.min(2.0, newK));
+  const worldPt = screenToWorld(screenX, screenY, vp);
+  vp.k = clampedK;
+  vp.x = screenX - worldPt.x * clampedK;
+  vp.y = screenY - worldPt.y * clampedK;
+  applyViewportTransform();
+  scheduleViewportSave();
+}
+
+function panToWorldBox(box, alignLeft = false) {
+  const rect = els.viewport.getBoundingClientRect();
+  const vp = getViewport();
+  vp.k = Math.max(0.8, Math.min(1.05, vp.k));
+  if (alignLeft) {
+    vp.x = 68 - box.x * vp.k;
+  } else {
+    vp.x = Math.round(rect.width * 0.5 - (box.x + (box.width || 340) * 0.5) * vp.k);
+  }
+  vp.y = Math.round(Math.min(120, rect.height * 0.24) - box.y * vp.k);
+  applyViewportTransform();
+  scheduleViewportSave();
+}
+
+/* -------------------------------------------------------------------------- */
+/* SSE Real-Time Connection & Snapshot Recovery                               */
+/* -------------------------------------------------------------------------- */
+
+function connectSse(boardId) {
+  if (state.sse) {
+    state.sse.close();
+    state.sse = null;
+  }
+  const es = new EventSource(`/api/events?boardId=${encodeURIComponent(boardId)}`);
+  state.sse = es;
+
+  es.onmessage = (ev) => {
+    let msg;
+    try {
+      msg = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+    if (!state.board || (msg.boardId && msg.boardId !== state.board.id)) return;
+
+    if (msg.type === 'node.delta') {
+      const node = state.board.nodes.find((n) => n.id === msg.nodeId);
+      if (!node) return;
+      node.status = 'streaming';
+      node.answerRaw = (node.answerRaw || '') + (msg.delta || '');
+      patchSingleCardAnswer(node);
+      return;
+    }
+
+    if (msg.type === 'run.squashing') {
+      const node = state.board.nodes.find((n) => n.id === msg.nodeId);
+      if (node) {
+        node._squashing = true;
+        patchSingleCardAnswer(node);
+      }
+      return;
+    }
+
+    if (msg.type === 'node.created') {
+      if (msg.boardTitle) {
+        state.board.title = msg.boardTitle;
+        els.boardTitleText.textContent = msg.boardTitle;
+      }
+      if (!state.board.nodes.some((n) => n.id === msg.node.id)) {
+        state.board.nodes.push(msg.node);
+        reconcileBoardDom();
+      }
+      return;
+    }
+
+    if (msg.type === 'node.updated') {
+      const idx = state.board.nodes.findIndex((n) => n.id === msg.node?.id);
+      if (idx >= 0) {
+        state.board.nodes[idx] = msg.node;
+        updateCardElement(msg.node);
+        applyLayoutAndEdges();
+      }
+      return;
+    }
+
+    if (msg.type === 'run.permission') {
+      const list = state.nodePermissions.get(msg.nodeId) || [];
+      if (!list.some((p) => p.requestId === msg.permission.requestId)) {
+        list.push(msg.permission);
+        state.nodePermissions.set(msg.nodeId, list);
+      }
+      const node = state.board.nodes.find((n) => n.id === msg.nodeId);
+      if (node) updateCardElement(node);
+      return;
+    }
+
+    if (msg.type === 'run.permission_resolved') {
+      const list = (state.nodePermissions.get(msg.nodeId) || []).filter(
+        (p) => p.requestId !== msg.requestId,
+      );
+      state.nodePermissions.set(msg.nodeId, list);
+      const node = state.board.nodes.find((n) => n.id === msg.nodeId);
+      if (node) updateCardElement(node);
+      return;
+    }
+
+    if (msg.type === 'run.settled') {
+      state.nodePermissions.delete(msg.run?.nodeId);
+      if (msg.run?.nodeId) {
+        state.nodeRuns.delete(msg.run.nodeId);
+      }
+      if (msg.node) {
+        const idx = state.board.nodes.findIndex((n) => n.id === msg.node.id);
+        if (idx >= 0) state.board.nodes[idx] = msg.node;
+        else state.board.nodes.push(msg.node);
+        reconcileBoardDom();
+      }
+      return;
+    }
+
+    if (msg.type === 'board.synced' && msg.board) {
+      state.board = msg.board;
+      reconcileBoardDom();
+    }
+  };
+
+  es.onerror = () => {
+    // When SSE reconnects after a drop, reconcile board snapshot from Node
+    setTimeout(async () => {
+      if (!state.board || state.board.id !== boardId) return;
+      try {
+        const { board } = await apiFetch(`/api/boards/${encodeURIComponent(boardId)}`);
+        if (board) {
+          state.board = board;
+          reconcileBoardDom();
+        }
+      } catch {}
+    }, 1200);
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* DOM Card Rendering (Focus-Preserving Incremental Architecture)             */
+/* -------------------------------------------------------------------------- */
+
+function getBranchedKeypointsMap() {
+  /** @type {Map<string, Set<string>>} */
+  const map = new Map();
+  if (!state.board) return map;
+  for (const n of state.board.nodes) {
+    if (n.kind === 'branch' && n.parentId && n.anchorKeypoint) {
+      if (!map.has(n.parentId)) map.set(n.parentId, new Set());
+      map.get(n.parentId)?.add(n.anchorKeypoint);
+    }
+  }
+  return map;
+}
+
+/**
+ * Fast path during `node.delta` streaming: only update `.qf-card-answer` without touching
+ * the card's fork input box or stealing keyboard focus.
+ * @param {any} node
+ */
+function patchSingleCardAnswer(node) {
+  const el = cardElements.get(node.id);
+  if (!el) {
+    reconcileBoardDom();
+    return;
+  }
+  const ansEl = el.querySelector('.qf-card-answer');
+  if (!ansEl) return;
+  if (node._squashing && !node.answerRaw) {
+    ansEl.innerHTML =
+      '<div class="qf-thinking-line"><span class="qf-pulse-dot"></span><span>正在 Squash 提炼所圈选的分支追问要点…</span></div>';
+    return;
+  }
+  const branchedMap = getBranchedKeypointsMap();
+  ansEl.innerHTML = renderAnswerHtml(node.answerRaw || '', {
+    isStreaming: node.status === 'streaming',
+    branchedKeypoints: branchedMap.get(node.id),
+  });
+}
+
+/**
+ * Render or update one card's header, body, error/permission banners, and fork bar
+ * while preserving any focused input element inside the fork bar.
+ * @param {any} node
+ */
+function updateCardElement(node) {
+  if (!state.board) return;
+  let el = cardElements.get(node.id);
+  if (!el) {
+    el = document.createElement('article');
+    el.dataset.nodeId = node.id;
+    el.innerHTML = `
+      <div class="qf-card-head"></div>
+      <div class="qf-card-question"></div>
+      <div class="qf-card-merged-box" hidden></div>
+      <div class="qf-card-answer"></div>
+      <div class="qf-card-status-slot"></div>
+      <div class="qf-card-forkbar"></div>
+    `;
+    els.nodesLayer.appendChild(el);
+    cardElements.set(node.id, el);
+    cardResizeObserver.observe(el);
+  }
+
+  const isSelected = node.kind === 'branch' && state.selectedBranchIds.has(node.id);
+  el.className = `qf-card ${node.kind}${isSelected ? ' is-selected' : ''}`;
+
+  const trunks = state.board.nodes.filter((n) => n.kind === 'trunk');
+  const trunkIndex = node.kind === 'trunk' ? trunks.findIndex((t) => t.id === node.id) + 1 : 0;
+  const isTailTrunk = node.kind === 'trunk' && trunks[trunks.length - 1]?.id === node.id;
+  const directOrDeepBranches =
+    node.kind === 'trunk'
+      ? state.board.nodes.filter((n) => n.kind === 'branch' && n.trunkRootId === node.id)
+      : [];
+
+  // 1. Header Badges & Actions
+  const headEl = /** @type {HTMLElement} */ (el.querySelector('.qf-card-head'));
+  const badges = [];
+  if (node.kind === 'trunk') {
+    badges.push(`<span class="qf-badge trunk-idx">主线 ${String(trunkIndex).padStart(2, '0')}</span>`);
+    if (Array.isArray(node.mergedFromIds) && node.mergedFromIds.length > 0) {
+      const modeText = node.mergeMode === 'raw' ? '原文并入' : 'Squash 并入';
+      badges.push(
+        `<button type="button" class="qf-badge merge-tag" data-action="toggle-merge-summary" title="点击展开或收起并入的分支上下文">⎇ 已从 ${node.mergedFromIds.length} 个小段${modeText}</button>`,
+      );
+    }
+  } else {
+    badges.push('<span class="qf-badge branch-tag">小段</span>');
+    if (node.anchorKeypoint) {
+      badges.push(`<span class="qf-badge anchor-tag">考点：${escapeHtml(node.anchorKeypoint)}</span>`);
+    }
+    badges.push('<span class="qf-badge iso-tag">复用上文 · 不进主线</span>');
+  }
+  if (node.modelUsed) {
+    badges.push(`<span class="qf-model-label">${escapeHtml(node.modelUsed)}</span>`);
+  }
+
+  const tools = [];
+  if (node.status === 'streaming') {
+    tools.push(
+      `<button type="button" class="qf-ghost-sm" data-action="stop-node" style="color:var(--mcode-danger)">停止</button>`,
+    );
+  }
+  if (node.kind === 'trunk' && directOrDeepBranches.length > 0) {
+    const colLabel = node.collapsedBranches
+      ? `展开 ${directOrDeepBranches.length} 个小段`
+      : `折叠 ${directOrDeepBranches.length} 个小段`;
+    tools.push(
+      `<button type="button" class="qf-ghost-sm" data-action="toggle-collapse">${escapeHtml(colLabel)}</button>`,
+    );
+    tools.push(
+      `<button type="button" class="qf-select-chip" data-action="select-trunk-branches" title="将该主线节点下的所有追问小段一键加入合并列表">全选本节小段</button>`,
+    );
+  }
+  if (node.kind === 'branch' && node.status !== 'streaming') {
+    tools.push(
+      `<button type="button" class="qf-select-chip${isSelected ? ' is-on' : ''}" data-action="toggle-select-branch" aria-pressed="${isSelected ? 'true' : 'false'}">${isSelected ? '✓ 已圈入主线' : '○ 圈入主线'}</button>`,
+    );
+  }
+  if (node.kind === 'branch' || isTailTrunk) {
+    tools.push(
+      `<button type="button" class="qf-ghost-sm" data-action="delete-node" aria-label="删除节点" title="删除此节点及其子分支">删除</button>`,
+    );
+  }
+
+  headEl.innerHTML = `<div class="qf-card-badges">${badges.join('')}</div><div class="qf-card-tools">${tools.join('')}</div>`;
+
+  // 2. Question
+  const qEl = /** @type {HTMLElement} */ (el.querySelector('.qf-card-question'));
+  qEl.textContent = node.question || '';
+
+  // 3. Optional Merged Summary Box on Trunk Cards
+  const mergedBoxEl = /** @type {HTMLElement} */ (el.querySelector('.qf-card-merged-box'));
+  if (
+    node.kind === 'trunk' &&
+    Array.isArray(node.mergedFromIds) &&
+    node.mergedFromIds.length > 0 &&
+    state.expandedMergeSummaries.has(node.id)
+  ) {
+    mergedBoxEl.hidden = false;
+    const summaryContent = node.mergedSummary
+      ? renderAnswerHtml(node.mergedSummary, { interactive: false })
+      : `<p class="qf-md-p">已将 ${node.mergedFromIds.length} 个旁路追问小节点的完整问答拼接注入本轮主线上下文。</p>`;
+    mergedBoxEl.className = 'qf-merged-summary-box';
+    mergedBoxEl.innerHTML = `<div class="qf-merged-summary-title">并入本轮主线的分支认知摘要</div>${summaryContent}`;
+  } else {
+    mergedBoxEl.hidden = true;
+  }
+
+  // 4. Answer Markdown + `<kp>` chips
+  const ansEl = /** @type {HTMLElement} */ (el.querySelector('.qf-card-answer'));
+  const branchedMap = getBranchedKeypointsMap();
+  ansEl.innerHTML = renderAnswerHtml(node.answerRaw || '', {
+    isStreaming: node.status === 'streaming',
+    branchedKeypoints: branchedMap.get(node.id),
+  });
+
+  // 5. Error / Permission / Retry Status Slot
+  const statusEl = /** @type {HTMLElement} */ (el.querySelector('.qf-card-status-slot'));
+  const statusBlocks = [];
+  const perms = state.nodePermissions.get(node.id) || [];
+  for (const p of perms) {
+    statusBlocks.push(`
+      <div class="qf-perm-banner">
+        <div>模型请求调用宿主工具 <code>${escapeHtml(p.toolName)}</code>：${escapeHtml(p.reason || '是否允许？')}</div>
+        <div class="qf-perm-actions">
+          <button type="button" class="qf-secondary-btn" style="height:28px;font-size:12px" data-action="perm-deny" data-req-id="${escapeHtml(p.requestId)}" data-sess-id="${escapeHtml(p.sessionId)}">拒绝并纯文本讲解（推荐）</button>
+          <button type="button" class="qf-primary-btn" style="height:28px;font-size:12px" data-action="perm-allow" data-req-id="${escapeHtml(p.requestId)}" data-sess-id="${escapeHtml(p.sessionId)}">允许一次</button>
+        </div>
+      </div>
+    `);
+  }
+  if (node.status === 'error' || node.status === 'aborted') {
+    statusBlocks.push(`
+      <div class="qf-error-banner" role="alert">
+        <span>${escapeHtml(node.errorText || '生成未完成')}</span>
+        <button type="button" class="qf-secondary-btn" style="height:28px;font-size:12px" data-action="retry-node">重试</button>
+      </div>
+    `);
+  }
+  statusEl.innerHTML = statusBlocks.join('');
+
+  // 6. Fork Micro-Question Input Bar (preserve active input focus if already mounted!)
+  const forkEl = /** @type {HTMLElement} */ (el.querySelector('.qf-card-forkbar'));
+  const draft = state.forkDrafts.get(node.id) || { anchorKeypoint: null, text: '' };
+  const existingInput = /** @type {HTMLInputElement | null} */ (
+    forkEl.querySelector('.qf-fork-input')
+  );
+  const currentAnchorAttr = forkEl.dataset.anchor || '';
+  const targetAnchorAttr = draft.anchorKeypoint || '';
+
+  if (!existingInput || currentAnchorAttr !== targetAnchorAttr) {
+    forkEl.dataset.anchor = targetAnchorAttr;
+    const anchorHtml = draft.anchorKeypoint
+      ? `<div class="qf-fork-anchor-pill"><span>锚定考点：${escapeHtml(draft.anchorKeypoint)}</span><button type="button" class="qf-fork-anchor-clear" data-action="clear-fork-anchor" title="清除考点锚定">×</button></div>`
+      : '';
+    const placeholder =
+      node.kind === 'trunk'
+        ? '有看不懂的地方？输入小问题派生旁路小节点（不乱主线）…'
+        : '沿着这个小节点继续深挖追问…';
+    const btnText = node.kind === 'trunk' ? '＋ 新建小段' : '＋ 继续追问';
+
+    forkEl.innerHTML = `
+      ${anchorHtml}
+      <div class="qf-fork-row">
+        <input type="text" class="qf-fork-input" value="${escapeHtml(draft.text)}" placeholder="${escapeHtml(placeholder)}" aria-label="派生旁路追问输入框" />
+        <button type="button" class="qf-fork-btn" data-action="submit-fork">${btnText}</button>
+      </div>
+    `;
+  }
+}
+
+/**
+ * Apply visual theme (`blueprint` / `marker`), interactive view mode (`canvas` / `radial` / `columns`),
+ * and trunk direction (`vertical` / `horizontal`) to root dataset attributes and toggle buttons.
+ */
+function syncModeControls() {
+  if (state.board) {
+    state.theme = normalizeTheme(state.board.theme ?? state.theme);
+    state.viewMode = normalizeViewMode(state.board.viewMode ?? state.viewMode);
+    state.trunkDirection = normalizeTrunkDirection(state.board.trunkDirection ?? state.trunkDirection);
+  }
+  document.documentElement.dataset.skin = state.theme;
+  document.documentElement.dataset.view = state.viewMode;
+
+  const setBtn = (btn, on) => {
+    if (!btn) return;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  };
+  setBtn(els.viewCanvas, state.viewMode === 'canvas');
+  setBtn(els.viewRadial, state.viewMode === 'radial');
+  setBtn(els.viewColumns, state.viewMode === 'columns');
+  setBtn(els.dirVertical, state.trunkDirection === 'vertical');
+  setBtn(els.dirHorizontal, state.trunkDirection === 'horizontal');
+  setBtn(els.skinBlueprint, state.theme === 'blueprint');
+  setBtn(els.skinMarker, state.theme === 'marker');
+
+  if (els.columnsShell) {
+    els.columnsShell.hidden = state.viewMode !== 'columns';
+  }
+}
+
+function renderColumnsView() {
+  if (!state.board || state.viewMode !== 'columns' || !els.columnsShell) return;
+  const nodes = state.board.nodes || [];
+  const trunks = nodes.filter((n) => n.kind === 'trunk');
+  if (!state.colActiveTrunkId || !trunks.some((t) => t.id === state.colActiveTrunkId)) {
+    state.colActiveTrunkId = trunks[0]?.id ?? null;
+  }
+  const activeTrunk = trunks.find((t) => t.id === state.colActiveTrunkId) || null;
+  const l1List = activeTrunk
+    ? nodes.filter((n) => n.kind === 'branch' && n.parentId === activeTrunk.id)
+    : [];
+  if (!state.colActiveL1Id || !l1List.some((b) => b.id === state.colActiveL1Id)) {
+    state.colActiveL1Id = l1List[0]?.id ?? null;
+  }
+  const activeL1 = l1List.find((b) => b.id === state.colActiveL1Id) || null;
+  const l2List = activeL1
+    ? nodes.filter((n) => n.kind === 'branch' && n.parentId === activeL1.id)
+    : [];
+
+  els.colTrunkCount.textContent = `${trunks.length} 章`;
+  els.colL1Count.textContent = `${l1List.length} 条`;
+  els.colL2Count.textContent = `${l2List.length} 条`;
+  els.colL1Title.textContent = activeTrunk ? `第二栏 一级追问` : '第二栏 一级追问';
+  els.colL2Title.textContent = activeL1 ? `第三栏 二级深挖` : '第三栏 二级深挖';
+
+  const cardHtml = (n, isActive, idxLabel) => {
+    const isSel = state.selectedBranchIds.has(n.id);
+    const ans = renderAnswerHtml(n.answerRaw || '', { isStreaming: n.status === 'streaming' });
+    const chkBtn =
+      n.kind === 'branch'
+        ? `<button type="button" class="qf-select-chip${isSel ? ' is-on' : ''}" data-col-toggle-sel="${escapeHtml(n.id)}">${isSel ? '✓ 已勾选' : '勾选合并'}</button>`
+        : '';
+    return `<article class="qf-dir-card${isActive ? ' is-active' : ''}${isSel ? ' is-checked' : ''}" data-col-id="${escapeHtml(n.id)}" data-col-kind="${n.kind}">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#55607a">
+        <span><b>${escapeHtml(idxLabel)}</b>${n.anchorKeypoint ? ` · 考点:${escapeHtml(n.anchorKeypoint)}` : ''}</span>
+        ${chkBtn}
+      </div>
+      <h3 class="qf-dir-q">${escapeHtml(n.question || '')}</h3>
+      <div class="qf-card-answer">${ans}</div>
+      <div class="qf-dir-foot">
+        <span>${n.kind === 'trunk' ? `下挂 ${nodes.filter((x) => x.kind === 'branch' && x.parentId === n.id).length} 条追问` : escapeHtml(n.modelUsed || '')}</span>
+      </div>
+    </article>`;
+  };
+
+  els.colTrunkList.innerHTML = trunks.length
+    ? trunks.map((t, i) => cardHtml(t, t.id === state.colActiveTrunkId, `主线 ${String(i + 1).padStart(2, '0')}`)).join('')
+    : '<div class="qf-dir-empty">暂无主线节点，请在底部输入框开启学习。</div>';
+  els.colL1List.innerHTML = l1List.length
+    ? l1List.map((b, i) => cardHtml(b, b.id === state.colActiveL1Id, `追问 ${i + 1}`)).join('')
+    : '<div class="qf-dir-empty">当前主线暂无一级追问，可在拓扑或星图视图点击荧光考点派生。</div>';
+  els.colL2List.innerHTML = l2List.length
+    ? l2List.map((b, i) => cardHtml(b, false, `深挖 ${i + 1}`)).join('')
+    : '<div class="qf-dir-empty">选中第二栏任一追问即可查看对应的二级深挖节点。</div>';
+}
+
+/**
+ * Position every card, update the bottom Trunk Composer, and draw all SVG edges.
+ */
+function applyLayoutAndEdges() {
+  if (!state.board) return;
+  syncModeControls();
+  if (state.viewMode === 'columns') {
+    renderColumnsView();
+    return;
+  }
+
+  const layout =
+    state.viewMode === 'radial'
+      ? computeRadialLayout(state.board.nodes || [], state.measuredHeights, state.trunkDirection)
+      : computeBoardLayout(state.board.nodes || [], state.measuredHeights, state.trunkDirection);
+  state.layout = layout;
+
+  for (const [id, el] of cardElements) {
+    const box = layout.boxes.get(id);
+    if (!box || box.hidden) {
+      el.hidden = true;
+      continue;
+    }
+    el.hidden = false;
+    el.style.left = `${box.x}px`;
+    el.style.top = `${box.y}px`;
+  }
+
+  // Position Main Trunk Continuation Composer
+  els.trunkComposer.style.left = `${layout.composerBox.x}px`;
+  els.trunkComposer.style.top = `${layout.composerBox.y}px`;
+
+  // Render SVG Rings (in Radial mode) + Spine, Fork, and Merge Curves
+  const svgParts = [];
+  if (state.viewMode === 'radial' && 'rings' in layout && Array.isArray(layout.rings)) {
+    for (const ring of layout.rings) {
+      svgParts.push(
+        `<circle class="qf-radial-ring" cx="${ring.cx}" cy="${ring.cy}" r="${ring.r}"></circle>`,
+      );
+    }
+  }
+  for (const edge of layout.edges) {
+    if (edge.kind === 'spine') {
+      svgParts.push(`<path class="qf-edge-spine" d="${edge.path}"></path>`);
+    } else if (edge.kind === 'fork') {
+      svgParts.push(`<path class="qf-edge-fork-glow" d="${edge.path}"></path>`);
+      svgParts.push(
+        `<path class="qf-edge-fork" d="${edge.path}" marker-end="url(#arrowFork)"></path>`,
+      );
+    } else if (edge.kind === 'merge') {
+      svgParts.push(`<path class="qf-edge-merge-glow" d="${edge.path}"></path>`);
+      svgParts.push(
+        `<path class="qf-edge-merge" d="${edge.path}" marker-end="url(#arrowMerge)"></path>`,
+      );
+    }
+  }
+  els.edgesGroup.innerHTML = svgParts.join('');
+}
+
+/**
+ * Full DOM reconciliation when switching boards, adding/deleting nodes, or toggling selections.
+ */
+function reconcileBoardDom() {
+  if (!state.board) return;
+  const nodes = state.board.nodes || [];
+  const validIds = new Set(nodes.map((n) => n.id));
+
+  // Prune removed cards & stale selections
+  for (const [id, el] of cardElements) {
+    if (!validIds.has(id)) {
+      cardResizeObserver.unobserve(el);
+      el.remove();
+      cardElements.delete(id);
+      state.measuredHeights.delete(id);
+    }
+  }
+  for (const selId of Array.from(state.selectedBranchIds)) {
+    const n = nodes.find((x) => x.id === selId);
+    if (!n || n.kind !== 'branch') {
+      state.selectedBranchIds.delete(selId);
+    }
+  }
+
+  // Render/update all cards
+  for (const node of nodes) {
+    updateCardElement(node);
+  }
+
+  // Topbar stats & title
+  els.boardTitleText.textContent = state.board.title || '未命名画布';
+  const trunks = nodes.filter((n) => n.kind === 'trunk');
+  const branches = nodes.filter((n) => n.kind === 'branch');
+  els.statTrunkCount.textContent = String(trunks.length);
+  els.statBranchCount.textContent = String(branches.length);
+
+  renderSidebarBoards();
+  renderModelSelects();
+  syncMergeUiAndComposer();
+  applyLayoutAndEdges();
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sidebar & Merge Dock UI Sync                                               */
+/* -------------------------------------------------------------------------- */
+
+function renderSidebarBoards() {
+  const activeId = state.board?.id;
+  els.boardList.innerHTML = state.boards
+    .map((b) => {
+      const isAct = b.id === activeId ? ' is-active' : '';
+      return `
+        <li class="qf-board-item${isAct}" data-board-id="${escapeHtml(b.id)}">
+          <div class="qf-board-item-main">
+            <div class="qf-board-item-title">${escapeHtml(b.title || '未命名画布')}</div>
+            <div class="qf-board-item-meta">主线 ${b.trunkCount ?? 0} · 小段 ${b.branchCount ?? 0}</div>
+          </div>
+          <button type="button" class="qf-board-del-btn" data-del-board="${escapeHtml(b.id)}" aria-label="删除画布" title="删除此画布">×</button>
+        </li>
+      `;
+    })
+    .join('');
+}
+
+function syncMergeUiAndComposer() {
+  if (!state.board) return;
+  const nodes = state.board.nodes || [];
+  const trunks = nodes.filter((n) => n.kind === 'trunk');
+  const lastTrunk = trunks[trunks.length - 1] ?? null;
+  const latestTrunkBranches = lastTrunk
+    ? nodes.filter((n) => n.kind === 'branch' && n.trunkRootId === lastTrunk.id)
+    : [];
+
+  const selectedNodes = Array.from(state.selectedBranchIds)
+    .map((id) => nodes.find((n) => n.id === id))
+    .filter(Boolean);
+  const count = selectedNodes.length;
+
+  // Update selection highlight classes on existing cards without full re-render
+  for (const [id, el] of cardElements) {
+    if (el.classList.contains('branch')) {
+      const on = state.selectedBranchIds.has(id);
+      el.classList.toggle('is-selected', on);
+      const chip = el.querySelector('[data-action="toggle-select-branch"]');
+      if (chip) {
+        chip.classList.toggle('is-on', on);
+        chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+        chip.textContent = on ? '✓ 已圈入主线' : '○ 圈入主线';
+      }
+    }
+  }
+
+  // Merge mode pills
+  els.btnMergeModeSquash.classList.toggle('is-on', state.mergeMode === 'squash');
+  els.btnMergeModeSquash.setAttribute('aria-pressed', state.mergeMode === 'squash' ? 'true' : 'false');
+  els.btnMergeModeRaw.classList.toggle('is-on', state.mergeMode === 'raw');
+  els.btnMergeModeRaw.setAttribute('aria-pressed', state.mergeMode === 'raw' ? 'true' : 'false');
+
+  // Quick "Select all branches of latest trunk" button
+  els.btnSelectLatestBranches.hidden = latestTrunkBranches.length === 0 || count > 0;
+  if (latestTrunkBranches.length > 0) {
+    els.btnSelectLatestBranches.textContent = `一键带上本节全部 ${latestTrunkBranches.length} 个追问`;
+  }
+
+  const chipsHtml = selectedNodes
+    .map((n) => {
+      const label = n.anchorKeypoint
+        ? `考点:${n.anchorKeypoint}`
+        : String(n.question || '').slice(0, 18);
+      return `<span class="qf-merge-chip"><span class="qf-merge-chip-label">${escapeHtml(label)}</span><button type="button" class="qf-merge-chip-rm" data-rm-branch="${escapeHtml(n.id)}" aria-label="移除 ${escapeHtml(label)}">×</button></span>`;
+    })
+    .join('');
+
+  if (count > 0) {
+    els.mergeDock.hidden = false;
+    els.mergeCountNum.textContent = String(count);
+    els.mergeChipsList.innerHTML = chipsHtml;
+
+    els.trunkComposer.classList.add('is-merge-ready');
+    els.composerModeText.textContent = `合并推进主线（已带入 ${count} 个圈选追问小段 · ${state.mergeMode === 'squash' ? 'Squash 精简提炼' : '原文完整拼接'}）`;
+    els.composerMergePreview.hidden = false;
+    els.composerMergePreview.innerHTML = chipsHtml;
+    els.btnSendTrunk.innerHTML = `<span>并回主线继续 (${count})</span>`;
+  } else {
+    els.mergeDock.hidden = true;
+    els.trunkComposer.classList.remove('is-merge-ready');
+    els.composerMergePreview.hidden = true;
+    if (trunks.length === 0) {
+      els.composerModeText.textContent = '开启主线第一个大节点（自动划出核心考点）';
+      els.btnSendTrunk.innerHTML = '<span>开启主线对话</span>';
+    } else {
+      els.composerModeText.textContent = '继续构建主线大节点（纯净推进 · 自动忽略右侧未圈选小追问）';
+      els.btnSendTrunk.innerHTML = '<span>继续主线节点</span>';
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Core User Actions: Ask Trunk, Fork Branch, Lasso Merge, Board Switch       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Submit a Main Trunk turn (either pure Fast-Forward or Lasso-Merged).
+ * @param {string} questionText
+ */
+async function submitTrunkTurn(questionText) {
+  if (!state.board) return;
+  const question = questionText.trim();
+  if (!question) return;
+
+  const mergedFromIds = Array.from(state.selectedBranchIds);
+  const mergeMode = mergedFromIds.length > 0 ? state.mergeMode : null;
+
+  els.btnSendTrunk.disabled = true;
+  try {
+    const res = await apiFetch(`/api/boards/${encodeURIComponent(state.board.id)}/ask`, {
+      method: 'POST',
+      body: JSON.stringify({
+        kind: 'trunk',
+        question,
+        mergedFromIds,
+        mergeMode,
+      }),
+    });
+    state.board = res.board;
+    state.boards = res.boards || state.boards;
+    if (res.run?.runId && res.node?.id) {
+      state.nodeRuns.set(res.node.id, res.run.runId);
+    }
+    state.selectedBranchIds.clear();
+    els.trunkQuestionInput.value = '';
+    els.mergeQuestionInput.value = '';
+    reconcileBoardDom();
+
+    // Smoothly frame the newly created Trunk node on the left spine
+    const box = state.layout?.boxes.get(res.node.id);
+    if (box) {
+      panToWorldBox(box, true);
+    }
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : '发送失败');
+  } finally {
+    els.btnSendTrunk.disabled = false;
+  }
+}
+
+/**
+ * Submit an isolated Branch Micro-Node turn from `parentNodeId`.
+ * @param {string} parentNodeId
+ */
+async function submitBranchFork(parentNodeId) {
+  if (!state.board) return;
+  const cardEl = cardElements.get(parentNodeId);
+  const inputEl = /** @type {HTMLInputElement | null} */ (
+    cardEl?.querySelector('.qf-fork-input') || null
+  );
+  const draft = state.forkDrafts.get(parentNodeId) || { anchorKeypoint: null, text: '' };
+  const question = (inputEl ? inputEl.value : draft.text).trim();
+  if (!question) {
+    inputEl?.focus();
+    return;
+  }
+
+  // If parent is a Trunk node with collapsed branches, expand them so user sees their new micro-node
+  const parentNode = state.board.nodes.find((n) => n.id === parentNodeId);
+  if (parentNode && parentNode.kind === 'trunk' && parentNode.collapsedBranches) {
+    parentNode.collapsedBranches = false;
+  }
+
+  if (inputEl) inputEl.disabled = true;
+  try {
+    const res = await apiFetch(`/api/boards/${encodeURIComponent(state.board.id)}/ask`, {
+      method: 'POST',
+      body: JSON.stringify({
+        kind: 'branch',
+        parentId: parentNodeId,
+        anchorKeypoint: draft.anchorKeypoint,
+        question,
+      }),
+    });
+    state.forkDrafts.delete(parentNodeId);
+    if (inputEl) inputEl.value = '';
+    state.board = res.board;
+    state.boards = res.boards || state.boards;
+    if (res.run?.runId && res.node?.id) {
+      state.nodeRuns.set(res.node.id, res.run.runId);
+    }
+    reconcileBoardDom();
+
+    // Ensure the new branch card is comfortably visible in viewport
+    const newBox = state.layout?.boxes.get(res.node.id);
+    if (newBox) {
+      ensureWorldBoxVisible(newBox);
+    }
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : '创建追问小节点失败');
+  } finally {
+    if (inputEl) inputEl.disabled = false;
+  }
+}
+
+function ensureWorldBoxVisible(box) {
+  const rect = els.viewport.getBoundingClientRect();
+  const vp = getViewport();
+  const screenRight = box.x * vp.k + vp.x + box.width * vp.k;
+  const screenBottom = box.y * vp.k + vp.y + box.height * vp.k;
+  let moved = false;
+  if (screenRight > rect.width - 28) {
+    vp.x -= screenRight - (rect.width - 48);
+    moved = true;
+  }
+  if (screenBottom > rect.height - 40) {
+    vp.y -= screenBottom - (rect.height - 72);
+    moved = true;
+  }
+  if (moved) {
+    applyViewportTransform();
+    scheduleViewportSave();
+  }
+}
+
+async function switchBoard(boardId) {
+  if (state.board?.id === boardId) return;
+  try {
+    const { board } = await apiFetch(`/api/boards/${encodeURIComponent(boardId)}?activate=1`);
+    state.board = board;
+    state.selectedBranchIds.clear();
+    state.forkDrafts.clear();
+    state.measuredHeights.clear();
+    applyViewportTransform();
+    reconcileBoardDom();
+    connectSse(board.id);
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : '切换画布失败');
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Event Listeners: Cards, Keypoints, Canvas Pan/Zoom & Freehand Lasso        */
+/* -------------------------------------------------------------------------- */
+
+function bindEvents() {
+  // Sidebar Toggle
+  els.btnToggleSidebar.addEventListener('click', () => {
+    state.sidebarOpen = !state.sidebarOpen;
+    els.sidebar.hidden = !state.sidebarOpen;
+    els.btnToggleSidebar.setAttribute('aria-expanded', state.sidebarOpen ? 'true' : 'false');
+  });
+
+  // Tool Mode Switch (`pan` vs `lasso`)
+  const setTool = (tool) => {
+    state.tool = tool;
+    els.toolPan.classList.toggle('is-active', tool === 'pan');
+    els.toolPan.setAttribute('aria-pressed', tool === 'pan' ? 'true' : 'false');
+    els.toolLasso.classList.toggle('is-active', tool === 'lasso');
+    els.toolLasso.setAttribute('aria-pressed', tool === 'lasso' ? 'true' : 'false');
+    els.viewport.classList.toggle('is-lasso-mode', tool === 'lasso');
+  };
+  els.toolPan.addEventListener('click', () => setTool('pan'));
+  els.toolLasso.addEventListener('click', () => setTool('lasso'));
+
+  // View Mode (`canvas` / `radial` / `columns`), Orientation (`vertical` / `horizontal`), Theme (`blueprint` / `marker`)
+  const persistBoardPrefs = (patch) => {
+    if (!state.board) return;
+    Object.assign(state.board, patch);
+    fetch(`/api/boards/${encodeURIComponent(state.board.id)}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(patch),
+    }).catch(() => {});
+  };
+
+  const setViewMode = (mode) => {
+    state.viewMode = normalizeViewMode(mode);
+    persistBoardPrefs({ viewMode: state.viewMode });
+    if (state.viewMode === 'radial') {
+      const vp = getViewport();
+      vp.x = Math.round(els.viewport.clientWidth * 0.42 - 310 * 0.78);
+      vp.y = 64;
+      vp.k = 0.78;
+      applyViewportTransform();
+    }
+    applyLayoutAndEdges();
+    if (state.viewMode === 'radial') {
+      showToast('星图模式：新追问始终在最右侧，旧追问自动向左推移');
+    }
+  };
+  els.viewCanvas.addEventListener('click', () => setViewMode('canvas'));
+  els.viewRadial.addEventListener('click', () => setViewMode('radial'));
+  els.viewColumns.addEventListener('click', () => setViewMode('columns'));
+
+  const setTrunkDirection = (dir) => {
+    state.trunkDirection = normalizeTrunkDirection(dir);
+    persistBoardPrefs({ trunkDirection: state.trunkDirection });
+    applyLayoutAndEdges();
+  };
+  els.dirVertical.addEventListener('click', () => setTrunkDirection('vertical'));
+  els.dirHorizontal.addEventListener('click', () => setTrunkDirection('horizontal'));
+
+  const setSkin = (skin) => {
+    state.theme = normalizeTheme(skin);
+    persistBoardPrefs({ theme: state.theme });
+    syncModeControls();
+  };
+  els.skinBlueprint.addEventListener('click', () => setSkin('blueprint'));
+  els.skinMarker.addEventListener('click', () => setSkin('marker'));
+
+  // Miller Columns delegated click handling
+  els.columnsShell.addEventListener('click', (e) => {
+    const target = /** @type {HTMLElement} */ (e.target);
+    const selBtn = target.closest('[data-col-toggle-sel]');
+    if (selBtn) {
+      e.stopPropagation();
+      const id = selBtn.getAttribute('data-col-toggle-sel');
+      if (id) {
+        if (state.selectedBranchIds.has(id)) state.selectedBranchIds.delete(id);
+        else state.selectedBranchIds.add(id);
+        syncMergeUiAndComposer();
+        renderColumnsView();
+      }
+      return;
+    }
+    const card = target.closest('[data-col-id]');
+    if (!card) return;
+    const id = card.getAttribute('data-col-id');
+    const kind = card.getAttribute('data-col-kind');
+    if (kind === 'trunk') {
+      state.colActiveTrunkId = id;
+      state.colActiveL1Id = null;
+      renderColumnsView();
+    } else if (kind === 'branch' && card.closest('#colL1List')) {
+      state.colActiveL1Id = id;
+      renderColumnsView();
+    }
+  });
+
+  // Zoom & Focus Trunk Controls
+  els.btnZoomIn.addEventListener('click', () => {
+    const r = els.viewport.getBoundingClientRect();
+    zoomAroundScreenPoint(getViewport().k * 1.16, r.width / 2, r.height / 2);
+  });
+  els.btnZoomOut.addEventListener('click', () => {
+    const r = els.viewport.getBoundingClientRect();
+    zoomAroundScreenPoint(getViewport().k / 1.16, r.width / 2, r.height / 2);
+  });
+  els.btnZoomReset.addEventListener('click', () => {
+    const r = els.viewport.getBoundingClientRect();
+    zoomAroundScreenPoint(1, r.width / 2, r.height / 2);
+  });
+  els.btnFocusTrunk.addEventListener('click', () => {
+    const vp = getViewport();
+    vp.x = 72;
+    vp.y = 56;
+    vp.k = 1;
+    applyViewportTransform();
+    scheduleViewportSave();
+  });
+
+  // Model Selectors
+  const persistModelChoice = async () => {
+    if (!state.board) return;
+    const trunk = decodeModelKey(els.selectTrunkModel.value);
+    const branch = decodeModelKey(els.selectBranchModel.value);
+    state.board.models = { trunk, branch };
+    try {
+      await apiFetch(`/api/boards/${encodeURIComponent(state.board.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ models: { trunk, branch } }),
+      });
+      showToast('已更新当前画布模型配置');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '保存模型失败');
+    }
+  };
+  els.selectTrunkModel.addEventListener('change', persistModelChoice);
+  els.selectBranchModel.addEventListener('change', persistModelChoice);
+
+  // Create / Switch / Delete / Rename Boards
+  els.btnNewBoard.addEventListener('click', async () => {
+    try {
+      const res = await apiFetch('/api/boards', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: '新建学习画布',
+          trunkModel: state.board?.models?.trunk ?? null,
+          branchModel: state.board?.models?.branch ?? null,
+        }),
+      });
+      state.boards = res.boards;
+      state.board = res.board;
+      state.selectedBranchIds.clear();
+      state.forkDrafts.clear();
+      state.measuredHeights.clear();
+      applyViewportTransform();
+      reconcileBoardDom();
+      connectSse(res.board.id);
+      els.trunkQuestionInput.focus();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '新建画布失败');
+    }
+  });
+
+  els.btnNewStarterBoard.addEventListener('click', async () => {
+    try {
+      const res = await apiFetch('/api/boards', {
+        method: 'POST',
+        body: JSON.stringify({ template: 'starter' }),
+      });
+      state.boards = res.boards;
+      state.board = res.board;
+      state.selectedBranchIds.clear();
+      state.measuredHeights.clear();
+      applyViewportTransform();
+      reconcileBoardDom();
+      connectSse(res.board.id);
+      showToast('已创建示例分支画布，可试着点荧光考点或按住 Shift 画圈合并！');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '创建示例失败');
+    }
+  });
+
+  els.boardList.addEventListener('click', async (e) => {
+    const target = /** @type {HTMLElement} */ (e.target);
+    const delBtn = target.closest('[data-del-board]');
+    if (delBtn) {
+      e.stopPropagation();
+      const delId = delBtn.getAttribute('data-del-board');
+      if (!delId) return;
+      try {
+        const res = await apiFetch(`/api/boards/${encodeURIComponent(delId)}`, {
+          method: 'DELETE',
+        });
+        state.boards = res.boards;
+        state.board = res.activeBoard;
+        state.selectedBranchIds.clear();
+        state.measuredHeights.clear();
+        applyViewportTransform();
+        reconcileBoardDom();
+        if (state.board) connectSse(state.board.id);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '删除画布失败');
+      }
+      return;
+    }
+
+    const item = target.closest('[data-board-id]');
+    const bid = item?.getAttribute('data-board-id');
+    if (bid) void switchBoard(bid);
+  });
+
+  // Rename Modal
+  const closeRename = () => {
+    els.renameModal.hidden = true;
+    els.renameModal.setAttribute('aria-hidden', 'true');
+    els.renameModal.removeAttribute('role');
+    els.renameModal.removeAttribute('aria-modal');
+  };
+  const openRename = () => {
+    if (!state.board) return;
+    els.renameInput.value = state.board.title || '';
+    els.renameModal.hidden = false;
+    els.renameModal.setAttribute('aria-hidden', 'false');
+    els.renameModal.setAttribute('role', 'dialog');
+    els.renameModal.setAttribute('aria-modal', 'true');
+    els.renameInput.focus();
+    els.renameInput.select();
+  };
+  els.btnRenameBoard.addEventListener('click', openRename);
+  els.boardTitleText.addEventListener('click', openRename);
+  els.btnCancelRename.addEventListener('click', closeRename);
+  els.renameForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.board) return;
+    const title = els.renameInput.value.trim();
+    if (!title) return;
+    closeRename();
+    try {
+      const res = await apiFetch(`/api/boards/${encodeURIComponent(state.board.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title }),
+      });
+      state.board = res.board;
+      state.boards = res.boards;
+      els.boardTitleText.textContent = res.board.title;
+      renderSidebarBoards();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '重命名失败');
+    }
+  });
+
+  // Trunk Continuation Form & Floating Merge Dock Form (kept in sync)
+  els.trunkQuestionInput.addEventListener('input', () => {
+    if (state.selectedBranchIds.size > 0) {
+      els.mergeQuestionInput.value = els.trunkQuestionInput.value;
+    }
+  });
+  els.mergeQuestionInput.addEventListener('input', () => {
+    els.trunkQuestionInput.value = els.mergeQuestionInput.value;
+  });
+
+  els.trunkQuestionInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      void submitTrunkTurn(els.trunkQuestionInput.value);
+    }
+  });
+  els.trunkForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void submitTrunkTurn(els.trunkQuestionInput.value);
+  });
+  els.mergeDockForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void submitTrunkTurn(els.mergeQuestionInput.value);
+  });
+
+  // Merge Mode & Chip Removal
+  els.btnMergeModeSquash.addEventListener('click', () => {
+    state.mergeMode = 'squash';
+    syncMergeUiAndComposer();
+  });
+  els.btnMergeModeRaw.addEventListener('click', () => {
+    state.mergeMode = 'raw';
+    syncMergeUiAndComposer();
+  });
+  els.btnClearSelection.addEventListener('click', () => {
+    state.selectedBranchIds.clear();
+    syncMergeUiAndComposer();
+  });
+
+  const handleChipRemove = (e) => {
+    const btn = /** @type {HTMLElement} */ (e.target).closest('[data-rm-branch]');
+    const bid = btn?.getAttribute('data-rm-branch');
+    if (bid) {
+      state.selectedBranchIds.delete(bid);
+      syncMergeUiAndComposer();
+    }
+  };
+  els.mergeChipsList.addEventListener('click', handleChipRemove);
+  els.composerMergePreview.addEventListener('click', handleChipRemove);
+
+  els.btnSelectLatestBranches.addEventListener('click', () => {
+    if (!state.board) return;
+    const trunks = state.board.nodes.filter((n) => n.kind === 'trunk');
+    const last = trunks[trunks.length - 1];
+    if (!last) return;
+    for (const n of state.board.nodes) {
+      if (n.kind === 'branch' && n.trunkRootId === last.id) {
+        state.selectedBranchIds.add(n.id);
+      }
+    }
+    syncMergeUiAndComposer();
+    els.mergeQuestionInput.focus();
+  });
+
+  // Delegated Card Interactions (Keypoint `<kp>` clicks, Fork submit, Collapse, Retry, Stop, Delete, Permissions)
+  els.nodesLayer.addEventListener('input', (e) => {
+    const input = /** @type {HTMLElement} */ (e.target);
+    if (!input.classList.contains('qf-fork-input')) return;
+    const card = /** @type {HTMLElement | null} */ (input.closest('.qf-card'));
+    const nid = card?.dataset.nodeId;
+    if (!nid) return;
+    const prev = state.forkDrafts.get(nid) || { anchorKeypoint: null, text: '' };
+    state.forkDrafts.set(nid, {
+      ...prev,
+      text: /** @type {HTMLInputElement} */ (input).value,
+    });
+  });
+
+  els.nodesLayer.addEventListener('keydown', (e) => {
+    const input = /** @type {HTMLElement} */ (e.target);
+    if (input.classList.contains('qf-fork-input') && e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      const card = /** @type {HTMLElement | null} */ (input.closest('.qf-card'));
+      if (card?.dataset.nodeId) {
+        void submitBranchFork(card.dataset.nodeId);
+      }
+    }
+  });
+
+  els.nodesLayer.addEventListener('click', async (e) => {
+    const target = /** @type {HTMLElement} */ (e.target);
+    const card = /** @type {HTMLElement | null} */ (target.closest('.qf-card'));
+    const nodeId = card?.dataset.nodeId;
+    if (!nodeId || !state.board) return;
+    const node = state.board.nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+
+    // 1. Clicked a highlighted Keypoint `<kp>` chip!
+    const kpBtn = target.closest('.qf-kp');
+    if (kpBtn) {
+      const kp = kpBtn.getAttribute('data-kp') || '';
+      if (!kp) return;
+      state.forkDrafts.set(nodeId, {
+        anchorKeypoint: kp,
+        text: `请结合上文详细解释一下「${kp}」`,
+      });
+      // Force forkbar refresh with new anchor
+      const forkEl = /** @type {HTMLElement | null} */ (card.querySelector('.qf-card-forkbar'));
+      if (forkEl) forkEl.dataset.anchor = '__refresh__';
+      updateCardElement(node);
+      const inputEl = /** @type {HTMLInputElement | null} */ (card.querySelector('.qf-fork-input'));
+      if (inputEl) {
+        inputEl.focus();
+        inputEl.select();
+      }
+      return;
+    }
+
+    // 2. Shift + Click anywhere on a Branch card toggles selection
+    if (e.shiftKey && node.kind === 'branch' && !target.closest('button, input, textarea, a')) {
+      if (state.selectedBranchIds.has(nodeId)) state.selectedBranchIds.delete(nodeId);
+      else state.selectedBranchIds.add(nodeId);
+      syncMergeUiAndComposer();
+      return;
+    }
+
+    // 3. Action buttons
+    const actionBtn = target.closest('[data-action]');
+    const action = actionBtn?.getAttribute('data-action');
+    if (!action) return;
+
+    if (action === 'clear-fork-anchor') {
+      const cur = state.forkDrafts.get(nodeId);
+      state.forkDrafts.set(nodeId, { anchorKeypoint: null, text: cur?.text || '' });
+      updateCardElement(node);
+      return;
+    }
+
+    if (action === 'submit-fork') {
+      await submitBranchFork(nodeId);
+      return;
+    }
+
+    if (action === 'toggle-select-branch') {
+      if (state.selectedBranchIds.has(nodeId)) state.selectedBranchIds.delete(nodeId);
+      else state.selectedBranchIds.add(nodeId);
+      syncMergeUiAndComposer();
+      return;
+    }
+
+    if (action === 'select-trunk-branches') {
+      for (const n of state.board.nodes) {
+        if (n.kind === 'branch' && n.trunkRootId === nodeId) {
+          state.selectedBranchIds.add(n.id);
+        }
+      }
+      syncMergeUiAndComposer();
+      els.mergeQuestionInput.focus();
+      return;
+    }
+
+    if (action === 'toggle-collapse') {
+      node.collapsedBranches = !node.collapsedBranches;
+      reconcileBoardDom();
+      await apiFetch(`/api/boards/${encodeURIComponent(state.board.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          nodeUpdates: [{ id: nodeId, collapsedBranches: node.collapsedBranches }],
+        }),
+      }).catch(() => {});
+      return;
+    }
+
+    if (action === 'toggle-merge-summary') {
+      if (state.expandedMergeSummaries.has(nodeId)) state.expandedMergeSummaries.delete(nodeId);
+      else state.expandedMergeSummaries.add(nodeId);
+      updateCardElement(node);
+      return;
+    }
+
+    if (action === 'stop-node') {
+      const runId = state.nodeRuns.get(nodeId);
+      if (runId) {
+        await apiFetch(`/api/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' }).catch(
+          () => {},
+        );
+      }
+      return;
+    }
+
+    if (action === 'retry-node') {
+      try {
+        const res = await apiFetch(`/api/boards/${encodeURIComponent(state.board.id)}/ask`, {
+          method: 'POST',
+          body: JSON.stringify({ retryNodeId: nodeId }),
+        });
+        state.board = res.board;
+        if (res.run?.runId) state.nodeRuns.set(nodeId, res.run.runId);
+        reconcileBoardDom();
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '重试失败');
+      }
+      return;
+    }
+
+    if (action === 'delete-node') {
+      try {
+        const res = await apiFetch(
+          `/api/boards/${encodeURIComponent(state.board.id)}/nodes/${encodeURIComponent(nodeId)}`,
+          { method: 'DELETE' },
+        );
+        state.board = res.board;
+        state.boards = res.boards;
+        reconcileBoardDom();
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '删除节点失败');
+      }
+      return;
+    }
+
+    if (action === 'perm-deny' || action === 'perm-allow') {
+      const runId = state.nodeRuns.get(nodeId);
+      const requestId = actionBtn?.getAttribute('data-req-id') || '';
+      const sessionId = actionBtn?.getAttribute('data-sess-id') || '';
+      if (!runId || !requestId || !sessionId) return;
+      try {
+        await apiFetch(`/api/runs/${encodeURIComponent(runId)}/permission`, {
+          method: 'POST',
+          body: JSON.stringify({
+            sessionId,
+            requestId,
+            decision: action === 'perm-allow' ? 'allowOnce' : 'deny',
+          }),
+        });
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '权限响应失败');
+      }
+    }
+  });
+
+  // Canvas Wheel Pan / Zoom + Freehand Polygon Lasso & Drag Pan
+  els.viewport.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const rect = els.viewport.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      if (e.ctrlKey || e.metaKey) {
+        const factor = Math.exp(-e.deltaY * 0.0022);
+        zoomAroundScreenPoint(getViewport().k * factor, sx, sy);
+      } else {
+        const vp = getViewport();
+        vp.x -= e.deltaX;
+        vp.y -= e.deltaY;
+        applyViewportTransform();
+        scheduleViewportSave();
+      }
+    },
+    { passive: false },
+  );
+
+  // Spacebar hand-pan shortcut & Escape handling
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !isEditableElement(e.target)) {
+      state.spacePressed = true;
+    }
+    if (e.key === 'Escape') {
+      if (!els.renameModal.hidden) {
+        closeRename();
+      } else if (state.selectedBranchIds.size > 0) {
+        state.selectedBranchIds.clear();
+        syncMergeUiAndComposer();
+      }
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') state.spacePressed = false;
+  });
+
+  // Suppress native browser contextmenu on canvas so Right-Click Drag belongs to Lasso Merge
+  // (Keep native right-click copy/paste inside editable inputs/textareas!)
+  let suppressNextContextMenu = false;
+  els.viewport.addEventListener('contextmenu', (e) => {
+    if (suppressNextContextMenu || !isEditableElement(e.target)) {
+      e.preventDefault();
+      suppressNextContextMenu = false;
+    }
+  });
+
+  // Pointer Gesture State Machine:
+  // - Default Left-Button (`e.button === 0`): Drag to Pan & Click controls/keypoints (unless fallback `tool === 'lasso'` is toggled on)
+  // - Default Right-Button (`e.button === 2`): Freehand Lasso Circle-Selection & Merge (short right-click on a branch card toggles it)
+  let gesture = null;
+
+  const safeCapture = (pid) => {
+    try {
+      els.viewport.setPointerCapture(pid);
+    } catch {}
+  };
+  const safeRelease = (pid) => {
+    try {
+      if (els.viewport.hasPointerCapture(pid)) {
+        els.viewport.releasePointerCapture(pid);
+      }
+    } catch {}
+  };
+
+  els.viewport.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+    const target = /** @type {HTMLElement} */ (e.target);
+
+    // 1. Right-Button (`e.button === 2`) -> Always triggers Lasso Circle-Selection (outside inputs & merge dock)
+    if (e.button === 2) {
+      if (target.closest('.qf-merge-dock') || isEditableElement(target)) {
+        return;
+      }
+      e.preventDefault();
+      suppressNextContextMenu = true;
+      safeCapture(e.pointerId);
+      els.viewport.classList.add('is-lassoing');
+      const rect = els.viewport.getBoundingClientRect();
+      const startSx = e.clientX - rect.left;
+      const startSy = e.clientY - rect.top;
+      const branchCard = /** @type {HTMLElement | null} */ (target.closest('.qf-card.branch'));
+      const initialSelection = e.shiftKey ? new Set(state.selectedBranchIds) : new Set();
+      gesture = {
+        kind: 'lasso',
+        pointerId: e.pointerId,
+        isRightButton: true,
+        tappedBranchId: branchCard?.dataset.nodeId || null,
+        startSx,
+        startSy,
+        moved: false,
+        baseSelection: initialSelection,
+        screenPts: [{ x: startSx, y: startSy }],
+        worldPts: [screenToWorld(startSx, startSy, getViewport())],
+      };
+      return;
+    }
+
+    // Never hijack left/middle clicks inside merge dock, controls, inputs, or keypoint buttons
+    if (
+      target.closest(
+        '.qf-merge-dock, button, input, textarea, select, label, a, .qf-kp',
+      )
+    ) {
+      return;
+    }
+
+    const rect = els.viewport.getBoundingClientRect();
+    const startSx = e.clientX - rect.left;
+    const startSy = e.clientY - rect.top;
+
+    // Optional trackpad fallback when user explicitly clicked topbar `套索圈选` mode button
+    const isLeftLassoFallback =
+      e.button === 0 && !state.spacePressed && state.tool === 'lasso';
+
+    if (isLeftLassoFallback) {
+      e.preventDefault();
+      safeCapture(e.pointerId);
+      els.viewport.classList.add('is-lassoing');
+      const initialSelection = e.shiftKey ? new Set(state.selectedBranchIds) : new Set();
+      gesture = {
+        kind: 'lasso',
+        pointerId: e.pointerId,
+        isRightButton: false,
+        tappedBranchId: null,
+        startSx,
+        startSy,
+        moved: false,
+        baseSelection: initialSelection,
+        screenPts: [{ x: startSx, y: startSy }],
+        worldPts: [screenToWorld(startSx, startSy, getViewport())],
+      };
+      return;
+    }
+
+    // 2. Default Left-Button (`e.button === 0`) or Middle-Button (`e.button === 1`): Drag to Pan!
+    // Allow normal text selection only when dragging directly inside card text paragraphs without Spacebar.
+    const inSelectableCopy = Boolean(
+      target.closest('.qf-card-answer, .qf-card-question, .qf-merged-summary-box'),
+    );
+    if (inSelectableCopy && e.button === 0 && !state.spacePressed) {
+      return;
+    }
+
+    e.preventDefault();
+    safeCapture(e.pointerId);
+    els.viewport.classList.add('is-panning');
+    const vp = getViewport();
+    gesture = {
+      kind: 'pan',
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origVpX: vp.x,
+      origVpY: vp.y,
+    };
+  });
+
+  els.viewport.addEventListener('pointermove', (e) => {
+    if (!gesture || gesture.pointerId !== e.pointerId) return;
+
+    if (gesture.kind === 'pan') {
+      const vp = getViewport();
+      vp.x = gesture.origVpX + (e.clientX - gesture.startClientX);
+      vp.y = gesture.origVpY + (e.clientY - gesture.startClientY);
+      applyViewportTransform();
+      return;
+    }
+
+    if (gesture.kind === 'lasso') {
+      const rect = els.viewport.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const last = gesture.screenPts[gesture.screenPts.length - 1];
+      if (Math.hypot(sx - last.x, sy - last.y) < 4) return;
+
+      gesture.moved = true;
+      gesture.screenPts.push({ x: sx, y: sy });
+      gesture.worldPts.push(screenToWorld(sx, sy, getViewport()));
+
+      els.lassoPolygon.setAttribute(
+        'points',
+        gesture.screenPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '),
+      );
+
+      if (state.layout && gesture.worldPts.length >= 2) {
+        const hits = hitTestLassoPolygon(gesture.worldPts, state.layout.boxes);
+        state.selectedBranchIds = new Set([...gesture.baseSelection, ...hits]);
+        syncMergeUiAndComposer();
+      }
+    }
+  });
+
+  const finishGesture = (e) => {
+    if (!gesture || gesture.pointerId !== e.pointerId) return;
+    safeRelease(e.pointerId);
+
+    if (gesture.kind === 'pan') {
+      els.viewport.classList.remove('is-panning');
+      scheduleViewportSave();
+    } else if (gesture.kind === 'lasso') {
+      els.viewport.classList.remove('is-lassoing');
+      els.lassoPolygon.setAttribute('points', '');
+      if (!gesture.moved && gesture.isRightButton && gesture.tappedBranchId) {
+        // Quick right-click tap on a branch micro-node toggles its selection into the merge dock
+        if (state.selectedBranchIds.has(gesture.tappedBranchId)) {
+          state.selectedBranchIds.delete(gesture.tappedBranchId);
+        } else {
+          state.selectedBranchIds.add(gesture.tappedBranchId);
+        }
+        syncMergeUiAndComposer();
+      } else if (gesture.moved && state.selectedBranchIds.size > 0) {
+        syncMergeUiAndComposer();
+        els.mergeQuestionInput.focus();
+      }
+    }
+    gesture = null;
+  };
+
+  els.viewport.addEventListener('pointerup', finishGesture);
+  els.viewport.addEventListener('pointercancel', finishGesture);
+
+  // Host Composer Append (`window.miniapp.host.composer.append`)
+  if (hostBridge?.host?.composer?.append) {
+    els.btnPushToHost.hidden = false;
+    els.btnPushToHost.addEventListener('click', async () => {
+      if (!state.board) return;
+      const trunks = (state.board.nodes || []).filter((n) => n.kind === 'trunk');
+      if (trunks.length === 0) {
+        showToast('画布尚无主线学习内容');
+        return;
+      }
+      const lines = [`# QuestionFlow 学习脉络：${state.board.title}`, ''];
+      trunks.forEach((t, idx) => {
+        lines.push(`## ${idx + 1}. ${t.question}`);
+        lines.push(String(t.answerRaw || '').replace(/<\/?kp>/gi, '**'));
+        lines.push('');
+      });
+      els.btnPushToHost.disabled = true;
+      try {
+        await hostBridge.host.composer.append(`${lines.join('\n').trim()}\n`);
+        showToast('已追加到 MiniMax Code 主对话输入框，请前往确认并发送');
+      } catch (err) {
+        const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
+        if (code === 'USER_CANCELLED') {
+          showToast('已取消推入主对话');
+        } else if (code === 'RESULT_UNKNOWN') {
+          showToast('结果未知，请先检查主对话输入框是否已填入内容');
+        } else {
+          showToast('当前未绑定目标主对话，无法直接推入');
+        }
+      } finally {
+        els.btnPushToHost.disabled = false;
+      }
+    });
+  }
+
+  // Reclaim Durability: flush viewport immediately when hidden (`security-and-state.md`)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      scheduleViewportSave(true);
+    }
+  });
+}
+
+function isEditableElement(target) {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Bootstrap                                                                  */
+/* -------------------------------------------------------------------------- */
+
+async function bootstrap() {
+  bindEvents();
+  try {
+    const data = await apiFetch('/api/bootstrap');
+    state.models = data.models?.models || [];
+    state.defaultModel = data.models?.defaultModel || null;
+    state.boards = data.boards || [];
+    state.board = data.activeBoard || null;
+
+    applyViewportTransform();
+    reconcileBoardDom();
+    if (state.board) {
+      connectSse(state.board.id);
+    }
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : '初始化画布失败', 5000);
+  }
+}
+
+void bootstrap();

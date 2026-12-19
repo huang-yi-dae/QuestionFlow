@@ -1,0 +1,3160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuestionFlow | 递归、调用栈与显式栈改写 — 讲义版心与切口旁批</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'; if(window.__qfScheduleLayout) window.__qfScheduleLayout();">
+  <style>
+    :root {
+      /* 吕敬人「讲义版心与切口旁批笺」纯亮色竹青学术出版色板 */
+      --desk-bg: #B9D6C3;
+      --desk-grid-major: rgba(31, 74, 55, 0.16);
+      --desk-grid-minor: rgba(31, 74, 55, 0.08);
+
+      --paper-bg: #FAFBF8;
+      --paper-edge: #9AB8A5;
+      --paper-rule: #B8CBBF;
+      --paper-subtle: #EAF3ED;
+
+      --slip-bg: #FFFFFF;
+      --slip-edge: #A7C7B7;
+      --slip-hover-edge: #6FA898;
+
+      --ink-primary: #141E19;
+      --ink-body: #1A241F;
+      --ink-secondary: #24332C;
+      --ink-tertiary: #1F2D27;
+
+      /* 主线脉络色：琉璃绀蓝 */
+      --indigo-main: #1E4D8C;
+      --indigo-deep: #163B6D;
+      --indigo-tint: #F0F5FC;
+      --indigo-rule: #BDD0EA;
+
+      /* 考点与套索色：松石青绿 */
+      --teal-main: #1B7A6E;
+      --teal-ink: #11574E;
+      --teal-tint: #E9F4F2;
+      --teal-tint-strong: #D9EDE9;
+      --teal-border: #A8CFC9;
+
+      /* 排印字体栈 */
+      --font-serif: 'Source Serif 4', 'Noto Serif SC', 'Songti SC', 'STSong', 'NSimSun', 'SimSun', serif;
+      --font-sans: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--desk-bg);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-synthesis: none;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow: hidden;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-synthesis: none;
+    }
+
+    /* ==================== 顶部极简书眉控制栏 ==================== */
+    .book-brow-bar {
+      position: relative;
+      z-index: 40;
+      height: 48px;
+      background-color: var(--paper-bg);
+      border-bottom: 1px solid var(--paper-edge);
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      gap: 8px;
+      user-select: none;
+      overflow: hidden;
+    }
+
+    .book-brow-bar::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 2px;
+      height: 1px;
+      background-color: rgba(211, 219, 209, 0.55);
+      pointer-events: none;
+    }
+
+    .brow-left, .brow-center, .brow-right {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex-shrink: 0;
+    }
+
+    .brand-folio-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--indigo-main);
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 14px;
+      padding-right: 8px;
+      border-right: 1px solid var(--paper-rule);
+      white-space: nowrap;
+    }
+
+    .topic-switcher-wrap {
+      position: relative;
+    }
+
+    .topic-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: transparent;
+      border: 1px solid transparent;
+      padding: 4px 6px;
+      border-radius: 2px;
+      color: var(--ink-primary);
+      font-family: var(--font-serif);
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+      white-space: nowrap;
+      max-width: 215px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topic-btn:hover {
+      background-color: var(--paper-subtle);
+      border-color: var(--paper-rule);
+    }
+
+    .topic-dropdown {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      min-width: 300px;
+      background: var(--slip-bg);
+      border: 1px solid var(--slip-edge);
+      border-top: 2px solid var(--indigo-main);
+      box-shadow: 0 8px 24px rgba(24, 32, 28, 0.08);
+      padding: 6px;
+      display: none;
+      z-index: 90;
+    }
+
+    .topic-dropdown.open {
+      display: block;
+    }
+
+    .topic-option {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      border-radius: 2px;
+    }
+
+    .topic-option:hover {
+      background-color: var(--paper-subtle);
+    }
+
+    .topic-option.active {
+      background-color: var(--indigo-tint);
+    }
+
+    .topic-opt-title {
+      font-family: var(--font-serif);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+
+    .topic-opt-sub {
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .context-readout-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--ink-tertiary);
+      background-color: var(--paper-subtle);
+      border: 1px solid var(--paper-edge);
+      padding: 3px 9px;
+      border-radius: 2px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .context-dot {
+      width: 6px;
+      height: 6px;
+      background-color: var(--indigo-main);
+      display: inline-block;
+    }
+
+    /* 方向切换拨杆 */
+    .orient-rocker {
+      display: inline-flex;
+      align-items: center;
+      background-color: var(--desk-bg);
+      border: 1px solid var(--paper-rule);
+      padding: 2px;
+      border-radius: 2px;
+    }
+
+    .orient-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 4px 10px;
+      cursor: pointer;
+      border-radius: 1px;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .orient-btn:hover {
+      color: var(--ink-primary);
+    }
+
+    .orient-btn.active {
+      background-color: var(--slip-bg);
+      color: var(--indigo-main);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(24, 32, 28, 0.07);
+    }
+
+    .zoom-cluster {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--paper-rule);
+      background-color: var(--slip-bg);
+      border-radius: 2px;
+    }
+
+    .zoom-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-primary);
+      font-size: 13px;
+      height: 28px;
+      padding: 0 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.14s ease;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .zoom-btn:hover {
+      background-color: var(--paper-subtle);
+    }
+
+    .zoom-readout {
+      border-left: 1px solid var(--paper-edge);
+      border-right: 1px solid var(--paper-edge);
+      min-width: 50px;
+      font-size: 12.5px;
+      color: var(--ink-tertiary);
+    }
+
+    .reset-scroll-btn {
+      border: 1px solid var(--paper-rule);
+      background-color: var(--slip-bg);
+      color: var(--ink-tertiary);
+      font-size: 12.5px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 2px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .reset-scroll-btn:hover {
+      border-color: var(--indigo-main);
+      color: var(--indigo-main);
+    }
+
+    /* 双模型选择与操作提示胶囊 */
+    .model-pair-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .model-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 1px solid var(--paper-edge);
+      background-color: var(--slip-bg);
+      padding: 2px 6px 2px 8px;
+      border-radius: 2px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+
+    .model-pill.main-model {
+      border-top: 2px solid var(--indigo-main);
+    }
+
+    .model-pill.side-model {
+      border-top: 2px solid var(--teal-main);
+    }
+
+    .model-select {
+      border: none;
+      background: transparent;
+      color: var(--ink-primary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 1px 2px;
+      outline: none;
+    }
+
+    .gesture-capsule-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background-color: var(--teal-tint);
+      border: 1px solid var(--teal-border);
+      color: var(--teal-ink);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 9px;
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+
+    /* ==================== 学术书桌画布与装订界栏细格线 ==================== */
+    .desk-viewport {
+      position: relative;
+      width: 100%;
+      height: calc(100vh - 48px);
+      overflow: hidden;
+      background-color: var(--desk-bg);
+      background-image:
+        linear-gradient(to right, var(--desk-grid-major) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--desk-grid-major) 1px, transparent 1px),
+        linear-gradient(to right, var(--desk-grid-minor) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--desk-grid-minor) 1px, transparent 1px);
+      background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+      cursor: grab;
+    }
+
+    .desk-viewport.panning {
+      cursor: grabbing;
+    }
+
+    .desk-viewport.lassoing {
+      cursor: crosshair;
+    }
+
+    .canvas-stage {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    /* SVG 引线与汇流弧线层 */
+    .stage-wires {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 3200px;
+      height: 3200px;
+      overflow: visible;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    .leader-path {
+      fill: none;
+      stroke: var(--teal-main);
+      stroke-width: 1.35;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0.78;
+      transition: stroke-width 0.16s ease, opacity 0.16s ease;
+    }
+
+    .leader-path.in-paper {
+      stroke-width: 1.1;
+      opacity: 0.42;
+      stroke-dasharray: 2 2.5;
+    }
+
+    .leader-path.highlighted {
+      stroke-width: 2.15;
+      opacity: 1;
+    }
+
+    .merge-arc-path {
+      fill: none;
+      stroke: var(--teal-main);
+      stroke-width: 1.65;
+      stroke-dasharray: 6 4;
+      stroke-linecap: round;
+      opacity: 0.88;
+      transition: stroke-width 0.18s ease, opacity 0.18s ease;
+    }
+
+    .merge-arc-path.highlighted {
+      stroke-width: 2.4;
+      opacity: 1;
+    }
+
+    .wire-nib-dot {
+      fill: var(--teal-main);
+    }
+
+    .wire-fore-ring {
+      fill: var(--paper-bg);
+      stroke: var(--teal-main);
+      stroke-width: 1.4;
+    }
+
+    /* ==================== 主线：无框连续教材讲义版心 ==================== */
+    .lecture-scroll {
+      position: absolute;
+      left: 44px;
+      top: 24px;
+      width: 624px;
+      background-color: var(--paper-bg);
+      border: 1px solid var(--paper-edge);
+      border-radius: 0;
+      box-shadow: none;
+      z-index: 2;
+      cursor: default;
+      user-select: text;
+      transition: width 0.28s ease;
+    }
+
+    /* 订口装订线纹理（极克制的书脊细栏线，绝非左彩条圆角卡片） */
+    .lecture-scroll::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 18px;
+      width: 1px;
+      background-color: rgba(211, 219, 209, 0.58);
+      pointer-events: none;
+    }
+
+    /* 卷首书眉与大标题区 */
+    .scroll-masthead {
+      padding: 20px 38px 16px 40px;
+      border-top: 4px solid var(--indigo-main);
+      border-bottom: 1px solid var(--paper-rule);
+      background-color: #EEF4FB;
+    }
+
+    .masthead-top-rule {
+      border-top: 2px solid var(--ink-primary);
+      border-bottom: 1px solid var(--paper-rule);
+      height: 5px;
+      margin-bottom: 10px;
+    }
+
+    .masthead-running-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-serif);
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      margin-bottom: 8px;
+    }
+
+    .scroll-title-h1 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 25px;
+      font-weight: 700;
+      line-height: 1.38;
+      color: var(--ink-primary);
+      letter-spacing: 0.01em;
+    }
+
+    /* 连续章节版心（无独立卡片框，同处于一张连续宣白纸面） */
+    .chapters-flow {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .lecture-chapter {
+      position: relative;
+      padding: 20px 38px 22px 40px;
+      border-bottom: 1px solid var(--paper-edge);
+      background: transparent;
+    }
+
+    .chapter-brow-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid rgba(211, 219, 209, 0.65);
+    }
+
+    .chapter-brow-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .chapter-folio-no {
+      font-family: var(--font-serif);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--indigo-main);
+    }
+
+    .chapter-lineage-note {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    /* 方形绀蓝白字题签印记（收拢 N 笺） */
+    .merge-seal-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background-color: var(--indigo-main);
+      color: #FFFFFF;
+      border: 1px solid var(--indigo-deep);
+      outline: 1px solid rgba(255, 255, 255, 0.36);
+      outline-offset: -3px;
+      border-radius: 0;
+      padding: 3px 10px;
+      font-family: var(--font-serif);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      letter-spacing: 0.03em;
+      transition: background-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .merge-seal-btn:hover {
+      background-color: var(--indigo-deep);
+    }
+
+    /* 展开的并入认知提要笺匣 */
+    .merged-digest-box {
+      margin: 0 0 14px 0;
+      padding: 10px 14px;
+      background-color: var(--indigo-tint);
+      border: 1px dashed var(--indigo-rule);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.62;
+      color: var(--ink-body);
+      display: none;
+    }
+
+    .merged-digest-box.open {
+      display: block;
+    }
+
+    .digest-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      color: var(--indigo-main);
+      font-size: 12.5px;
+      margin-bottom: 6px;
+    }
+
+    .digest-list {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .digest-list li {
+      margin-bottom: 4px;
+      font-size: 13.5px;
+    }
+
+    /* 章节设问标题 */
+    .chapter-q-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+
+    .q-rubric-char {
+      flex-shrink: 0;
+      margin-top: 3px;
+      width: 22px;
+      height: 22px;
+      border: 1px solid var(--indigo-main);
+      background-color: var(--indigo-tint);
+      color: var(--indigo-main);
+      font-family: var(--font-serif);
+      font-size: 12.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    .chapter-q-h2 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 18.5px;
+      font-weight: 700;
+      line-height: 1.48;
+      color: var(--ink-primary);
+    }
+
+    /* 讲义正文排版：衬线体 16.5px，行距 1.82 */
+    .chapter-prose {
+      font-family: var(--font-serif);
+      font-size: 16.5px;
+      line-height: 1.82;
+      color: var(--ink-primary);
+    }
+
+    .chapter-prose p {
+      margin: 0 0 11px 0;
+      text-align: justify;
+    }
+
+    .chapter-prose p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* 手划荧光考点马克笔质感按钮 */
+    .kp-mark {
+      appearance: none;
+      border: none;
+      background-color: transparent;
+      background-image: linear-gradient(
+        180deg,
+        transparent 48%,
+        rgba(27, 122, 110, 0.28) 48%,
+        rgba(27, 122, 110, 0.34) 92%,
+        transparent 92%
+      );
+      color: var(--ink-primary);
+      font-family: inherit;
+      font-size: inherit;
+      font-weight: 600;
+      line-height: inherit;
+      padding: 0 3px;
+      margin: 0 1px;
+      cursor: pointer;
+      border-radius: 1px;
+      position: relative;
+      display: inline;
+      transition: background-image 0.15s ease, color 0.15s ease;
+    }
+
+    .kp-mark:hover,
+    .kp-mark.active-kp {
+      background-image: linear-gradient(
+        180deg,
+        transparent 46%,
+        rgba(27, 122, 110, 0.32) 46%,
+        rgba(27, 122, 110, 0.38) 92%,
+        transparent 92%
+      );
+      color: #0D3E37;
+    }
+
+    .kp-mark.has-slip {
+      border-bottom: 1.5px solid rgba(27, 122, 110, 0.65);
+    }
+
+    /* 教材算法清单图版（100% 亮色印刷排印） */
+    .code-figure {
+      margin: 13px 0 8px 0;
+      background-color: #F3F6F2;
+      border-top: 1.5px solid #BFCBC1;
+      border-bottom: 1.5px solid #BFCBC1;
+      padding: 10px 14px;
+    }
+
+    .code-figcaption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-tertiary);
+      padding-bottom: 6px;
+      margin-bottom: 7px;
+      border-bottom: 1px solid #DAE2DB;
+    }
+
+    .code-pre {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 14.5px;
+      line-height: 1.56;
+      color: var(--ink-primary);
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .tok-kw { color: var(--indigo-main); font-weight: 500; }
+    .tok-fn { color: var(--teal-ink); font-weight: 500; }
+    .tok-cm { color: #506057; }
+
+    .inline-code {
+      font-family: var(--font-mono);
+      font-size: 14.5px;
+      background-color: #EFF3EE;
+      border: 1px solid #D8E0D8;
+      padding: 0 4px;
+      color: var(--ink-primary);
+    }
+
+    /* 章末微栏 */
+    .chapter-foot-bar {
+      margin-top: 12px;
+      padding-top: 8px;
+      border-top: 1px dotted var(--paper-rule);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      user-select: none;
+    }
+
+    .foot-action-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid var(--teal-border);
+      background-color: var(--slip-bg);
+      color: var(--teal-ink);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 3px 9px;
+      cursor: pointer;
+      border-radius: 1px;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
+    }
+
+    .foot-action-btn:hover {
+      background-color: var(--teal-tint);
+      border-color: var(--teal-main);
+    }
+
+    .chapter-author-meta {
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    /* 内联旁批追问框 */
+    .inline-ask-box {
+      margin-top: 12px;
+      padding: 11px 12px;
+      background-color: var(--slip-bg);
+      border: 1px solid var(--teal-border);
+      border-top: 2px solid var(--teal-main);
+      font-family: var(--font-sans);
+    }
+
+    .inline-ask-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--teal-ink);
+      margin-bottom: 7px;
+    }
+
+    .inline-ask-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .preset-chip {
+      border: 1px solid var(--paper-rule);
+      background-color: var(--paper-bg);
+      color: var(--ink-tertiary);
+      font-size: 12px;
+      padding: 3px 8px;
+      cursor: pointer;
+      border-radius: 1px;
+    }
+
+    .preset-chip:hover {
+      border-color: var(--teal-main);
+      color: var(--teal-ink);
+      background-color: var(--teal-tint);
+    }
+
+    .inline-ask-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .inline-ask-input {
+      flex: 1;
+      border: 1px solid var(--slip-edge);
+      background-color: var(--paper-bg);
+      color: var(--ink-primary);
+      font-size: 13.5px;
+      padding: 6px 9px;
+      outline: none;
+    }
+
+    .inline-ask-input:focus {
+      border-color: var(--teal-main);
+      background-color: #FFFFFF;
+    }
+
+    .btn-teal-solid {
+      border: 1px solid var(--teal-main);
+      background-color: var(--teal-main);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-teal-solid:hover {
+      background-color: var(--teal-ink);
+    }
+
+    .btn-ghost-close {
+      border: 1px solid var(--paper-rule);
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      padding: 4px 8px;
+      cursor: pointer;
+    }
+
+    /* 卷尾纯净续写主线区 */
+    .scroll-colophon {
+      padding: 18px 38px 24px 40px;
+      background-color: #F6F8F4;
+    }
+
+    .colophon-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .colophon-title {
+      font-family: var(--font-serif);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--indigo-main);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .colophon-isolation-meta {
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .colophon-suggestions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 9px;
+    }
+
+    .colophon-form {
+      display: flex;
+      gap: 8px;
+    }
+
+    .colophon-input {
+      flex: 1;
+      border: 1px solid var(--paper-rule);
+      background-color: #FFFFFF;
+      color: var(--ink-primary);
+      font-size: 14px;
+      padding: 8px 11px;
+      outline: none;
+    }
+
+    .colophon-input:focus {
+      border-color: var(--indigo-main);
+    }
+
+    .btn-indigo-solid {
+      border: 1px solid var(--indigo-main);
+      background-color: var(--indigo-main);
+      color: #FFFFFF;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 8px 15px;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn-indigo-solid:hover {
+      background-color: var(--indigo-deep);
+    }
+
+    /* ==================== 横卷折页（经折装）布局模式 ==================== */
+    .lecture-scroll.mode-horizontal {
+      width: auto;
+      display: flex;
+      flex-direction: row;
+      align-items: stretch;
+    }
+
+    .lecture-scroll.mode-horizontal::before {
+      display: none;
+    }
+
+    .lecture-scroll.mode-horizontal .scroll-masthead {
+      width: 215px;
+      flex-shrink: 0;
+      border-bottom: none;
+      border-right: 1px solid var(--paper-rule);
+      padding: 22px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background-image: linear-gradient(to left, rgba(24, 32, 28, 0.025), transparent 14px);
+    }
+
+    .lecture-scroll.mode-horizontal .masthead-running-row {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+    }
+
+    .lecture-scroll.mode-horizontal .chapters-flow {
+      flex-direction: row;
+      align-items: stretch;
+    }
+
+    .lecture-scroll.mode-horizontal .lecture-chapter {
+      width: 530px;
+      flex-shrink: 0;
+      border-bottom: none;
+      border-right: 1px solid var(--paper-rule);
+      padding: 20px 30px;
+      background-image: linear-gradient(to left, rgba(24, 32, 28, 0.022), transparent 12px);
+    }
+
+    .lecture-scroll.mode-horizontal .scroll-colophon {
+      width: 340px;
+      flex-shrink: 0;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .lecture-scroll.mode-horizontal .colophon-form {
+      flex-direction: column;
+    }
+
+    /* ==================== 切口旁批小笺（Marginalia Slips） ==================== */
+    .slips-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 3;
+    }
+
+    .marginalia-slip {
+      position: absolute;
+      width: 312px;
+      background-color: #E3F3EE;
+      border: 1px solid #96C4B8;
+      border-top: 3px solid var(--teal-main);
+      border-radius: 0;
+      padding: 12px 14px 11px 14px;
+      font-family: var(--font-sans);
+      color: var(--ink-primary);
+      cursor: default;
+      user-select: text;
+      transition: border-color 0.16s ease, background-color 0.16s ease;
+    }
+
+    .marginalia-slip.tier-2 {
+      width: 296px;
+    }
+
+    .marginalia-slip:hover,
+    .marginalia-slip.wire-focus {
+      border-color: var(--teal-main);
+    }
+
+    .marginalia-slip.selected {
+      background-color: #F4FAF8;
+      border-color: var(--teal-main);
+      outline: 2px solid var(--teal-main);
+      outline-offset: -1px;
+    }
+
+    /* 右下角微折角纸艺细节 */
+    .slip-dogear {
+      position: absolute;
+      right: -1px;
+      bottom: -1px;
+      width: 13px;
+      height: 13px;
+      pointer-events: none;
+    }
+
+    .slip-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+      user-select: none;
+    }
+
+    .slip-title-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .slip-id-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-tertiary);
+    }
+
+    .slip-anchor-tag {
+      display: inline-flex;
+      align-items: center;
+      background-color: var(--teal-tint);
+      color: var(--teal-ink);
+      border: 1px solid var(--teal-border);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 1px 6px;
+      max-width: 165px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .slip-actions-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .slip-merged-tag {
+      font-size: 12px;
+      color: var(--indigo-main);
+      background-color: var(--indigo-tint);
+      border: 1px solid var(--indigo-rule);
+      padding: 1px 5px;
+      white-space: nowrap;
+    }
+
+    .slip-lasso-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      border: 1px solid var(--teal-border);
+      background-color: #FFFFFF;
+      color: var(--teal-ink);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 2px 7px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .slip-lasso-btn:hover {
+      background-color: var(--teal-tint);
+      border-color: var(--teal-main);
+    }
+
+    .marginalia-slip.selected .slip-lasso-btn {
+      background-color: var(--teal-main);
+      border-color: var(--teal-main);
+      color: #FFFFFF;
+    }
+
+    .slip-question {
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.5;
+      color: var(--ink-primary);
+      margin-bottom: 6px;
+    }
+
+    .slip-answer {
+      font-size: 14px;
+      line-height: 1.66;
+      color: var(--ink-body);
+    }
+
+    .slip-foot {
+      margin-top: 9px;
+      padding-top: 7px;
+      border-top: 1px dotted var(--slip-edge);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+
+    .slip-follow-btn {
+      border: none;
+      background: transparent;
+      color: var(--teal-ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 2px 4px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .slip-follow-btn:hover {
+      background-color: var(--teal-tint);
+    }
+
+    .slip-model-meta {
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    /* 流式打字光标 */
+    .stream-caret {
+      display: inline-block;
+      width: 7px;
+      height: 14px;
+      background-color: var(--teal-main);
+      vertical-align: text-bottom;
+      margin-left: 2px;
+      animation: caretBlink 0.8s steps(2, start) infinite;
+    }
+
+    @keyframes caretBlink {
+      to { visibility: hidden; }
+    }
+
+    /* ==================== 右键手绘套索 SVG 覆层 ==================== */
+    .lasso-svg-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 25;
+    }
+
+    .lasso-polygon {
+      fill: rgba(27, 122, 110, 0.09);
+      stroke: var(--teal-main);
+      stroke-width: 1.8;
+      stroke-dasharray: 6 4;
+      stroke-linejoin: round;
+    }
+
+    /* ==================== 底部「收拢旁批入主线」浮动书签匣 ==================== */
+    .merge-bookmark-tray {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      width: min(820px, calc(100vw - 28px));
+      background-color: var(--paper-bg);
+      border: 1px solid #BFCAC1;
+      border-top: 3px solid var(--indigo-main);
+      box-shadow: 0 12px 32px rgba(24, 32, 28, 0.14);
+      padding: 12px 16px 14px 16px;
+      z-index: 50;
+      transform: translateX(-50%);
+      display: none;
+      font-family: var(--font-sans);
+    }
+
+    .merge-bookmark-tray.visible {
+      display: block;
+    }
+
+    .tray-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 9px;
+      flex-wrap: wrap;
+    }
+
+    .tray-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tray-seal-preview {
+      background-color: var(--indigo-main);
+      color: #FFFFFF;
+      font-family: var(--font-serif);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+    }
+
+    .tray-heading-text {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .tray-mode-switch {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--paper-rule);
+      background-color: var(--desk-bg);
+      padding: 2px;
+    }
+
+    .tray-mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      padding: 3px 10px;
+      cursor: pointer;
+    }
+
+    .tray-mode-btn.active {
+      background-color: #FFFFFF;
+      color: var(--indigo-main);
+      font-weight: 600;
+    }
+
+    .tray-pills-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .selected-slip-capsule {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background-color: var(--teal-tint);
+      border: 1px solid var(--teal-border);
+      color: var(--teal-ink);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 2px 8px;
+    }
+
+    .capsule-remove-btn {
+      border: none;
+      background: transparent;
+      color: var(--teal-ink);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0 2px;
+      line-height: 1;
+    }
+
+    .tray-clear-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .tray-input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tray-question-input {
+      flex: 1;
+      border: 1px solid var(--slip-edge);
+      background-color: #FFFFFF;
+      color: var(--ink-primary);
+      font-size: 14px;
+      padding: 8px 11px;
+      outline: none;
+    }
+
+    .tray-question-input:focus {
+      border-color: var(--indigo-main);
+    }
+
+    /* 移动端内嵌折叠旁批容器（桌面默认隐藏） */
+    .mobile-slips-drawer {
+      display: none;
+    }
+
+    /* ==================== 响应式降级（<= 768px 单列讲义 + 折叠旁批匣） ==================== */
+    @media (max-width: 1520px) {
+      .gesture-capsule-meta {
+        display: none;
+      }
+    }
+
+    @media (max-width: 980px) {
+      .model-pair-group {
+        display: none;
+      }
+    }
+
+    @media (max-width: 768px) {
+      html, body {
+        overflow-x: hidden;
+        overflow-y: auto;
+        height: auto;
+      }
+
+      .book-brow-bar {
+        position: sticky;
+        top: 0;
+        height: auto;
+        min-height: 48px;
+        flex-wrap: wrap;
+        padding: 8px 12px;
+        gap: 8px;
+      }
+
+      .orient-rocker,
+      .zoom-cluster,
+      .reset-scroll-btn {
+        display: none;
+      }
+
+      .desk-viewport {
+        height: auto;
+        min-height: calc(100vh - 56px);
+        overflow-x: hidden;
+        overflow-y: visible;
+        padding: 12px 10px 120px 10px;
+        cursor: default;
+      }
+
+      .canvas-stage {
+        position: static;
+        transform: none !important;
+        width: 100%;
+      }
+
+      .stage-wires,
+      .slips-layer,
+      .lasso-svg-overlay {
+        display: none !important;
+      }
+
+      .lecture-scroll,
+      .lecture-scroll.mode-horizontal {
+        position: static;
+        width: 100% !important;
+        display: block;
+      }
+
+      .lecture-scroll::before {
+        left: 8px;
+      }
+
+      .scroll-masthead,
+      .lecture-chapter,
+      .scroll-colophon {
+        width: 100% !important;
+        padding: 16px 16px 18px 20px !important;
+      }
+
+      .colophon-form,
+      .tray-input-row,
+      .inline-ask-row {
+        flex-direction: column;
+      }
+
+      .mobile-slips-drawer {
+        display: block;
+        margin-top: 14px;
+        border-top: 1px dashed var(--teal-border);
+        padding-top: 10px;
+      }
+
+      .mobile-drawer-summary {
+        font-family: var(--font-sans);
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--teal-ink);
+        cursor: pointer;
+        padding: 4px 0;
+      }
+
+      .mobile-slips-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 8px;
+      }
+
+      .mobile-slips-stack .marginalia-slip {
+        position: static;
+        width: 100% !important;
+      }
+
+      .mobile-slips-stack .marginalia-slip.tier-2 {
+        margin-left: 14px;
+        width: calc(100% - 14px) !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 顶部极简书眉控制栏 -->
+  <header class="book-brow-bar">
+    <div class="brow-left">
+      <span class="brand-folio-mark">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="2" y="1.5" width="12" height="13" stroke="currentColor" stroke-width="1.3"/>
+          <line x1="5" y1="1.5" x2="5" y2="14.5" stroke="currentColor" stroke-width="1.1"/>
+          <line x1="7.5" y1="5" x2="11.5" y2="5" stroke="currentColor" stroke-width="1.1"/>
+          <line x1="7.5" y1="8" x2="11.5" y2="8" stroke="currentColor" stroke-width="1.1"/>
+        </svg>
+        <span>问津讲义</span>
+      </span>
+
+      <div class="topic-switcher-wrap">
+        <button type="button" class="topic-btn" id="topicSwitchBtn" aria-expanded="false">
+          <span id="currentTopicLabel">递归、调用栈与显式栈改写</span>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <div class="topic-dropdown" id="topicDropdown" role="menu">
+          <button type="button" class="topic-option active" data-topic="recursion">
+            <span class="topic-opt-title">递归、调用栈与显式栈改写</span>
+            <span class="topic-opt-sub">计算机科学基础 | 已含 2 章讲义与 4 张切口旁批笺</span>
+          </button>
+          <button type="button" class="topic-option" data-topic="reset">
+            <span class="topic-opt-title">重置当前书桌至初始示范态</span>
+            <span class="topic-opt-sub">恢复初始两章主线、四张旁批笺与默认视口坐标</span>
+          </button>
+        </div>
+      </div>
+
+      <span class="context-readout-meta" id="contextReadout">
+        <span class="context-dot"></span>
+        <span id="contextReadoutText">主线净上下文 2 章 / 已隔离旁批 4 笺</span>
+      </span>
+    </div>
+
+    <div class="brow-center">
+      <div class="orient-rocker" role="group" aria-label="主线排印方向切换">
+        <button type="button" class="orient-btn active" id="btnOrientVertical" data-orient="vertical">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <rect x="2" y="1.5" width="6" height="11" stroke="currentColor" stroke-width="1.2"/>
+            <rect x="9.5" y="3" width="3" height="3" stroke="currentColor" stroke-width="1.1"/>
+            <rect x="9.5" y="7.8" width="3" height="3" stroke="currentColor" stroke-width="1.1"/>
+          </svg>
+          <span>竖卷讲义</span>
+        </button>
+        <button type="button" class="orient-btn" id="btnOrientHorizontal" data-orient="horizontal">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <rect x="1.5" y="2" width="11" height="5.5" stroke="currentColor" stroke-width="1.2"/>
+            <line x1="5.2" y1="2" x2="5.2" y2="7.5" stroke="currentColor" stroke-width="1"/>
+            <line x1="8.8" y1="2" x2="8.8" y2="7.5" stroke="currentColor" stroke-width="1"/>
+            <rect x="2.5" y="9.3" width="3.5" height="2.8" stroke="currentColor" stroke-width="1.1"/>
+            <rect x="8" y="9.3" width="3.5" height="2.8" stroke="currentColor" stroke-width="1.1"/>
+          </svg>
+          <span>横卷折页</span>
+        </button>
+      </div>
+
+      <div class="zoom-cluster" aria-label="版面缩放">
+        <button type="button" class="zoom-btn" id="btnZoomOut" title="缩小画布">-</button>
+        <button type="button" class="zoom-btn zoom-readout" id="btnZoomReset" title="恢复 100% 比例">100%</button>
+        <button type="button" class="zoom-btn" id="btnZoomIn" title="放大画布">+</button>
+      </div>
+
+      <button type="button" class="reset-scroll-btn" id="btnBackToHead">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M2.5 6H9.5M2.5 6L5.2 3.3M2.5 6L5.2 8.7" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>回到卷首</span>
+      </button>
+    </div>
+
+    <div class="brow-right">
+      <div class="model-pair-group">
+        <label class="model-pill main-model">
+          <span>主线模型:</span>
+          <select class="model-select" id="mainModelSelect" aria-label="主线模型选择">
+            <option value="MiniMax-M4" selected>MiniMax-M4</option>
+            <option value="DeepSeek-R2">DeepSeek-R2</option>
+            <option value="Claude-4.6-Sonnet">Claude-4.6-Sonnet</option>
+          </select>
+        </label>
+        <label class="model-pill side-model">
+          <span>旁批模型:</span>
+          <select class="model-select" id="sideModelSelect" aria-label="旁批模型选择">
+            <option value="DeepSeek-V4.1-Flash" selected>DeepSeek-V4.1-Flash</option>
+            <option value="MiniMax-M4-Lite">MiniMax-M4-Lite</option>
+            <option value="Qwen-3.5-Flash">Qwen-3.5-Flash</option>
+          </select>
+        </label>
+      </div>
+
+      <span class="gesture-capsule-meta">
+        <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+          <path d="M3 7.2C2.2 4.3 4.8 2 8 2.4C11.1 2.8 12.4 5.9 10.6 8.5C8.9 11 4.4 11.4 2.8 9.2" stroke="currentColor" stroke-width="1.25" stroke-dasharray="2.2 1.8" stroke-linecap="round"/>
+        </svg>
+        <span>左键拖动平移 | 右键画圈收拢旁批</span>
+      </span>
+    </div>
+  </header>
+
+  <!-- 学术书桌无限画布视口 -->
+  <main class="desk-viewport" id="deskViewport">
+    <div class="canvas-stage" id="canvasStage">
+      <!-- 钢笔引线与合并虚线弧线 SVG 层 -->
+      <svg class="stage-wires" id="stageWires" aria-hidden="true">
+        <defs>
+          <marker id="mergeNibArrow" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto">
+            <path d="M1.2 1.4L6.6 4L1.2 6.6" fill="none" stroke="#1B7A6E" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+        </defs>
+        <g id="wiresGroup"></g>
+      </svg>
+
+      <!-- 主线连续教材讲义版心（无框纸卷） -->
+      <article class="lecture-scroll" id="lectureScroll">
+        <header class="scroll-masthead">
+          <div>
+            <div class="masthead-top-rule"></div>
+            <div class="masthead-running-row">
+              <span>计算机科学基础讲义 | 控制流与内存模型</span>
+              <span>版心净排印本</span>
+            </div>
+            <h1 class="scroll-title-h1">递归、调用栈与显式栈改写</h1>
+          </div>
+          <div class="masthead-running-row" style="margin-top: 10px; margin-bottom: 0;">
+            <span>荧光划线处点击可牵出切口旁批笺</span>
+            <span id="mastheadFolioCount">共贰章</span>
+          </div>
+        </header>
+
+        <div class="chapters-flow" id="chaptersFlow"></div>
+
+        <!-- 讲义卷尾：纯净续写下一章提问区 -->
+        <footer class="scroll-colophon" id="scrollColophon">
+          <div class="colophon-head">
+            <span class="colophon-title">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                <path d="M2.5 11.5H11.5M4 9L9.8 3.2L11.2 4.6L5.4 10.4L3.6 10.8L4 9Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              </svg>
+              <span>续写下一章主线提问</span>
+            </span>
+            <span class="colophon-isolation-meta" id="colophonIsolationHint">未圈选旁批时，此处提问将完全忽略切口小笺，纯净延展主线</span>
+          </div>
+          <div class="colophon-suggestions">
+            <button type="button" class="preset-chip pure-preset-btn" data-q="如果把递归函数改成异步 Promise 链或蹦床函数（Trampoline），与显式栈相比有何利弊？">蹦床函数与显式栈利弊对比</button>
+            <button type="button" class="preset-chip pure-preset-btn" data-q="二叉树后序遍历用显式工作栈改写时，如何优雅区分左右子树是否已访问？">二叉树后序遍历的显式栈状态标记</button>
+          </div>
+          <form class="colophon-form" id="pureContinueForm">
+            <input type="text" class="colophon-input" id="pureContinueInput" placeholder="在此输入下一章主线问题（回车纯净生成新章，不混入旁批上下文）..." autocomplete="off">
+            <button type="submit" class="btn-indigo-solid">
+              <span>纯净续写新章</span>
+            </button>
+          </form>
+        </footer>
+      </article>
+
+      <!-- 切口外侧旁批小笺层 -->
+      <div class="slips-layer" id="slipsLayer"></div>
+    </div>
+
+    <!-- 右键手绘套索实时轨迹覆层 -->
+    <svg class="lasso-svg-overlay" id="lassoOverlay" aria-hidden="true">
+      <polygon class="lasso-polygon" id="lassoPolygon" points=""></polygon>
+    </svg>
+  </main>
+
+  <!-- 底部「收拢旁批入主线」浮动书签匣 -->
+  <section class="merge-bookmark-tray" id="mergeTray" aria-label="收拢旁批入主线">
+    <div class="tray-top-row">
+      <div class="tray-title-wrap">
+        <span class="tray-seal-preview" id="traySealCount">收拢 0 笺</span>
+        <span class="tray-heading-text">收拢旁批入主线讲义</span>
+      </div>
+      <div class="tray-mode-switch" role="group" aria-label="并入方式">
+        <button type="button" class="tray-mode-btn active" data-mode="squash" id="modeSquashBtn">Squash 提炼要义</button>
+        <button type="button" class="tray-mode-btn" data-mode="raw" id="modeRawBtn">原文并入</button>
+      </div>
+    </div>
+
+    <div class="tray-pills-row" id="trayPillsRow"></div>
+
+    <form class="tray-input-row" id="mergeContinueForm">
+      <input type="text" class="tray-question-input" id="mergeQuestionInput" placeholder="结合已圈选的旁批结论，输入下一章主线推演问题（回车并入并生成新章）..." autocomplete="off">
+      <button type="button" class="preset-chip" id="trayFillSuggestBtn" title="填入推荐追问">填入示范设问</button>
+      <button type="submit" class="btn-indigo-solid">
+        <span>收拢并开新章</span>
+      </button>
+    </form>
+  </section>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ==================== 初始真实学习数据（零假词占位） ==================== */
+      function createInitialData() {
+        return {
+          chapters: [
+            {
+              id: 'ch-1',
+              folioLabel: '第一章',
+              authorModel: 'MiniMax-M4',
+              question: '什么是递归？为什么写不好就会触发栈溢出？',
+              mergedSlipIds: [],
+              mergeMode: 'squash',
+              digestOpen: false,
+              paragraphs: [
+                '递归（Recursion）是指函数在执行过程中直接或间接调用自身的控制结构。每当一次自调用发生，运行时必须在内存栈区压入一帧新的{{kp:调用栈帧}}以保存挂起现场；若调用深度失控、超出线程栈配额，便会瞬间耗尽连续栈空间而触发{{kp:栈溢出}}（Stack Overflow）。',
+                '要令递归有限收敛，两条讲义定式缺一不可：其一是令问题规模严格向基例收缩的{{kp:递推关系}}，其二是命中基例时即刻截断自调用链的{{kp:终止条件}}。在理论上，若自调用恰好处于函数返回前的最末一步，编译器可借助{{kp:尾递归优化}}直接覆写并复用当前栈帧，将空间开销降至常数级。'
+              ],
+              codeBlock: null
+            },
+            {
+              id: 'ch-2',
+              folioLabel: '第二章',
+              authorModel: 'MiniMax-M4',
+              question: '既然 V8 没有尾递归优化，工程里怎么把深递归安全改写成显式栈迭代？',
+              mergedSlipIds: ['slip-1-1', 'slip-2'],
+              mergeMode: 'squash',
+              digestOpen: false,
+              paragraphs: [
+                '既然主流引擎无法替我们自动消除栈帧，工程上便需将隐式调用栈迁入容量充裕的堆内存，构造数组形态的{{kp:显式工作栈}}。对照前文旁批厘清的栈帧「后进先出」弹出律与浮点区间判定准则，深递归改写可严格循三步落地：',
+                '第一步是{{kp:状态帧封装}}，把每次调用的参数、阶段游标与局部上下文打包为普通对象压入堆数组，以循环 `pop()` 模拟栈顶指针回退；第二步是在循环入口改用区间阈值而非精确相等作基例守卫，并植入{{kp:迭代深度熔断}}上限，防止异常输入耗尽堆内存。'
+              ],
+              codeBlock: {
+                caption: '程序清单 2.1 | 堆内存显式工作栈与浮点阈值熔断改写（JavaScript）',
+                lines: [
+                  '<span class="tok-kw">function</span> <span class="tok-fn">accumulateSafe</span>(initialVal, stepDelta) {',
+                  '  <span class="tok-kw">const</span> EPS = 1e-9, MAX_STEPS = 200000;',
+                  '  <span class="tok-kw">const</span> workStack = [{ rest: initialVal, acc: 0 }]; <span class="tok-cm">// 堆上显式工作栈</span>',
+                  '  <span class="tok-kw">let</span> guard = 0;',
+                  '  <span class="tok-kw">while</span> (workStack.length > 0) {',
+                  '    <span class="tok-kw">if</span> (++guard > MAX_STEPS) <span class="tok-kw">throw new</span> <span class="tok-fn">RangeError</span>(<span class="tok-cm">\'触发迭代深度熔断\'</span>);',
+                  '    <span class="tok-kw">const</span> frame = workStack.<span class="tok-fn">pop</span>(); <span class="tok-cm">// 后进先出 O(1) 弹出状态帧</span>',
+                  '    <span class="tok-kw">if</span> (Math.<span class="tok-fn">abs</span>(frame.rest) < EPS) <span class="tok-kw">return</span> frame.acc; <span class="tok-cm">// 区间阈值终止</span>',
+                  '    workStack.<span class="tok-fn">push</span>({ rest: frame.rest - stepDelta, acc: frame.acc + frame.rest });',
+                  '  }',
+                  '}'
+                ].join('\n')
+              }
+            }
+          ],
+          slips: [
+            {
+              id: 'slip-1',
+              label: '旁批笺 1',
+              tier: 1,
+              parentType: 'chapter',
+              parentId: 'ch-1',
+              anchorKp: '调用栈帧',
+              model: 'DeepSeek-V4.1-Flash',
+              question: '一帧栈内存里具体压入了哪些数据？',
+              answer: '每次函数调用压入的一帧栈内存，核心包含四项现场数据：实参副本、调用点下一条指令的{{kp:返回地址}}、保存上一帧基址的帧指针，以及彼此独立互不踩踏的{{kp:局部变量隔离}}槽位。'
+            },
+            {
+              id: 'slip-1-1',
+              label: '二级旁批笺 1.1',
+              tier: 2,
+              parentType: 'slip',
+              parentId: 'slip-1',
+              anchorKp: '返回地址',
+              model: 'DeepSeek-V4.1-Flash',
+              question: '函数 return 时栈帧怎么释放？需要 GC 吗？',
+              answer: '完全不需要垃圾回收器（GC）介入。调用栈严格遵循{{kp:后进先出}}纪律，函数返回时 CPU 仅需按返回地址跳回调用点，并将寄存器里的{{kp:栈顶指针}}向高地址回退一帧偏移量，即完成 O(1) 瞬时释放。'
+            },
+            {
+              id: 'slip-2',
+              label: '旁批笺 2',
+              tier: 1,
+              parentType: 'chapter',
+              parentId: 'ch-1',
+              anchorKp: '终止条件',
+              model: 'DeepSeek-V4.1-Flash',
+              question: '浮点数递归用 x == 0.0 做终止条件有什么隐患？',
+              answer: '十进制小数（如 0.1）在二进制下存在{{kp:IEEE 754 精度舍入}}尾差，连续递减极易一步跨过精确零点（如变成 -1e-16），令 `x == 0.0` 永远失配而坠入无限递归；工程中须改用区间阈值 `Math.abs(x) < 1e-9`。'
+            },
+            {
+              id: 'slip-3',
+              label: '旁批笺 3',
+              tier: 1,
+              parentType: 'chapter',
+              parentId: 'ch-1',
+              anchorKp: '尾递归优化',
+              model: 'DeepSeek-V4.1-Flash',
+              question: '主流 JS 引擎默认开启尾调用优化了吗？',
+              answer: '除 Apple Safari 所用的{{kp:JavaScriptCore}}引擎在严格模式下支持外，Chrome 与 Node.js 搭载的 V8 引擎默认并未开启尾调用优化（TCO），以免栈帧被静默覆写后丢失完整的{{kp:异常调用栈追踪}}信息。'
+            }
+          ]
+        };
+      }
+
+      /* ==================== 考点知识库（用于真实交互追问流式生成） ==================== */
+      const KP_KNOWLEDGE = {
+        '栈溢出': {
+          presets: ['线程默认调用栈空间一般有多大？', '栈溢出与堆内存泄漏在报错表现上有何区别？'],
+          answer: '现代宿主线程的连续栈区配额相当克制：V8 默认约 `984KB`，浏览器主线程通常在 1 万至 2 万层调用之间触顶。一旦越界，引擎立即抛出不可由常规重试恢复的{{kp:RangeError}}，这与渐进膨胀的{{kp:堆内存OOM}}截然不同。'
+        },
+        '递推关系': {
+          presets: ['如何证明一条递推关系一定收敛？', '分治递推与线性递推的栈深差距有多大？'],
+          answer: '验证递推收敛需构造严格单调递减的{{kp:势能度量函数}}（如区间长度折半或节点高度减一）。分治策略若每次折半，最大并发栈深仅为对数级{{kp:对数栈深 O(logN)}}，远比线性递减安全。'
+        },
+        '局部变量隔离': {
+          presets: ['如果局部变量是对象引用，栈帧只存指针吗？', '闭包捕获局部变量后它还留在栈帧里吗？'],
+          answer: '基本类型值直接存于栈帧槽位；若变量持有对象或被内部函数形成{{kp:词法闭包逃逸}}，引擎会通过逃逸分析将该变量提升至堆上的上下文环境（Context），栈帧回退时堆对象交由{{kp:引用可达性}}决定生命周期。'
+        },
+        '后进先出': {
+          presets: ['如果改成先进先出队列会变成什么遍历？', '为什么栈帧不能从中间抽走某一帧？'],
+          answer: '因为内层调用尚未产出返回值前，外层挂起指令无法继续求值，所以栈内存具有严格的生命周期嵌套性。若在显式容器里将栈换成{{kp:先进先出队列}}，深度优先展开就会立刻转变为{{kp:广度优先搜索}}（BFS）。'
+        },
+        '栈顶指针': {
+          presets: ['栈空间为什么大多从高地址向低地址增长？', '栈顶指针回退后旧内存字节会立刻清零吗？'],
+          answer: '栈顶指针（如 x86-64 的 `RSP`）回退时并不会擦除旧字节，只是将该地址区间重新标记为可覆写空闲区，因此具备极致的常数级吞吐；直到下一次压栈写入新帧，旧{{kp:脏栈残留字节}}才被自然覆盖。'
+        },
+        'IEEE 754 精度舍入': {
+          presets: ['金额或高精度递推在 JS 里该怎么避坑？', 'Number.EPSILON 可以直接当通用阈值吗？'],
+          answer: '`Number.EPSILON` 仅代表 1 附近的最小可分辨步长（约 `2.22e-16`），当运算量级放大至千位以上时仍可能失效；工程里应结合业务量纲采用{{kp:相对误差阈值}}，或直接放大为整数与{{kp:定点数运算}}。'
+        },
+        'JavaScriptCore': {
+          presets: ['为什么 Safari JSC 愿意实装严格模式 TCO？', 'JSC 开启尾调用优化有什么语法前提？'],
+          answer: 'JSC 严格兑现了 ES6 规范中的{{kp:Proper Tail Calls}}，并通过抽样影子栈弥补调试体验；触发前提是开启 `\'use strict\'`，且尾调用表达式不能包裹在 `try...catch` 或额外的算术求值之中。'
+        },
+        '异常调用栈追踪': {
+          presets: ['报错时 stack trace 是怎么从栈帧里还原的？', '异步 await 为什么还能保留异步栈追踪？'],
+          answer: '同步栈追踪直接顺着帧指针链反向回溯每帧记录的函数句柄与行号；而在 `async/await` 中，V8 借助 Promise 挂钩在堆上串联状态机，实现零额外开销的{{kp:零成本异步栈还原}}。'
+        },
+        '显式工作栈': {
+          presets: ['JS 数组的 push/pop 做显式栈性能足够好吗？', '显式工作栈压栈顺序为什么常与递归调用相反？'],
+          answer: 'V8 对连续同构数组的尾部 `push/pop` 做了快路径内联，均摊复杂度为 O(1)。需注意由于栈是后进先出，若原递归先访问左分支再访问右分支，显式压栈须{{kp:逆序压栈}}（先压右、后压左）才能保持一致访问序。'
+        },
+        '状态帧封装': {
+          presets: ['一个递归函数里有两次自调用时状态帧怎么写？', '如何减少大量状态帧对象的堆分配开销？'],
+          answer: '当函数体含多次自调用（如树的中序/后序遍历），可在状态帧内增加枚举字段{{kp:阶段状态机 pc}}（0 为初次下探，1 为子节点归来后汇总）；高频场景还可改用平行{{kp:TypedArray 紧凑栈}}彻底消除对象分配。'
+        },
+        '迭代深度熔断': {
+          presets: ['熔断触发后如何支持断点续算或分片让出主线程？', '在前端主线程里怎么避免深迭代卡死 UI？'],
+          answer: '显式工作栈的一大红利是「执行状态完全可序列化」：每迭代若干步检查耗时，若逼近 16ms 帧预算，即可保留当前 `workStack` 数组并通过{{kp:时间切片让出}}（`MessageChannel` 或 `scheduler.yield`）下一帧无缝续算。'
+        }
+      };
+
+      const CHINESE_NUMS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+      const CHINESE_FORMAL = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖', '拾'];
+
+      /* ==================== 全局状态 ==================== */
+      let data = createInitialData();
+      const state = {
+        orientation: 'vertical', // 'vertical' | 'horizontal'
+        panX: 0,
+        panY: 0,
+        zoom: 1,
+        selectedSlipIds: new Set(),
+        mergeMode: 'squash', // 'squash' | 'raw'
+        hoveredSlipId: null,
+        hoveredChapterMergeId: null,
+        activeComposer: null, // { targetType: 'chapter'|'slip', targetId: string, anchorKp: string|null }
+        streamingIds: new Map(), // id -> timer
+        isMobile: window.matchMedia('(max-width: 768px)').matches
+      };
+
+      /* ==================== DOM 引用 ==================== */
+      const deskViewport = document.getElementById('deskViewport');
+      const canvasStage = document.getElementById('canvasStage');
+      const lectureScroll = document.getElementById('lectureScroll');
+      const chaptersFlow = document.getElementById('chaptersFlow');
+      const slipsLayer = document.getElementById('slipsLayer');
+      const wiresGroup = document.getElementById('wiresGroup');
+      const lassoPolygon = document.getElementById('lassoPolygon');
+      const contextReadoutText = document.getElementById('contextReadoutText');
+      const mastheadFolioCount = document.getElementById('mastheadFolioCount');
+      const mergeTray = document.getElementById('mergeTray');
+      const traySealCount = document.getElementById('traySealCount');
+      const trayPillsRow = document.getElementById('trayPillsRow');
+      const mergeQuestionInput = document.getElementById('mergeQuestionInput');
+      const pureContinueInput = document.getElementById('pureContinueInput');
+      const colophonIsolationHint = document.getElementById('colophonIsolationHint');
+      const btnZoomReset = document.getElementById('btnZoomReset');
+
+      /* ==================== 工具函数 ==================== */
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function chapterName(index1) {
+        const c = CHINESE_NUMS[index1] || String(index1);
+        return '第' + c + '章';
+      }
+
+      function formalCount(n) {
+        return '共' + (CHINESE_FORMAL[n] || String(n)) + '章';
+      }
+
+      /* 将含 {{kp:考点}} 与 `code` 的段落转换为讲义富文本 HTML */
+      function formatRichText(rawText, ownerType, ownerId) {
+        // 先转义 HTML，再解析 `code` 与 {{kp:...}}
+        let safe = escapeHtml(rawText);
+        safe = safe.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+        safe = safe.replace(/\{\{kp:([^}]+)\}\}/g, function (_, kpName) {
+          const hasSlip = data.slips.some(function (s) {
+            return s.parentType === ownerType && s.parentId === ownerId && s.anchorKp === kpName;
+          });
+          const cls = 'kp-mark' + (hasSlip ? ' has-slip' : '');
+          return '<button type="button" class="' + cls + '" data-kp="' + kpName + '" data-owner-type="' + ownerType + '" data-owner-id="' + ownerId + '" title="点击在切口添一页旁批">' + kpName + '</button>';
+        });
+        return safe;
+      }
+
+      function findMergedChaptersForSlip(slipId) {
+        return data.chapters.filter(function (ch) {
+          return ch.mergedSlipIds && ch.mergedSlipIds.indexOf(slipId) !== -1;
+        });
+      }
+
+      function updateHeaderReadouts() {
+        contextReadoutText.textContent = '主线净上下文 ' + data.chapters.length + ' 章 / 已隔离旁批 ' + data.slips.length + ' 笺';
+        mastheadFolioCount.textContent = formalCount(data.chapters.length);
+        btnZoomReset.textContent = Math.round(state.zoom * 100) + '%';
+
+        if (state.selectedSlipIds.size > 0) {
+          colophonIsolationHint.textContent = '提示：当前已圈选 ' + state.selectedSlipIds.size + ' 张旁批笺；若需并入请用底部书签匣，此处仍为纯净续写';
+        } else {
+          colophonIsolationHint.textContent = '未圈选旁批时，此处提问将完全忽略切口小笺，纯净延展主线';
+        }
+      }
+
+      function applyStageTransform() {
+        if (state.isMobile) {
+          canvasStage.style.transform = 'none';
+          return;
+        }
+        canvasStage.style.transform = 'translate(' + state.panX.toFixed(1) + 'px, ' + state.panY.toFixed(1) + 'px) scale(' + state.zoom.toFixed(3) + ')';
+        btnZoomReset.textContent = Math.round(state.zoom * 100) + '%';
+      }
+
+      /* ==================== 渲染主线讲义与切口旁批笺 ==================== */
+      function buildInlineComposerHtml(comp) {
+        const kpText = comp.anchorKp ? '锚定考点「' + escapeHtml(comp.anchorKp) + '」' : '自由添批';
+        const kb = comp.anchorKp && KP_KNOWLEDGE[comp.anchorKp];
+        const presets = kb ? kb.presets : [
+          comp.anchorKp ? '请结合工程实践细讲「' + comp.anchorKp + '」的边界条件与常见误区？' : '本章讲义在实际生产环境落地时最容易踩什么坑？',
+          comp.anchorKp ? '如果脱离当前语言运行时，「' + comp.anchorKp + '」在底层硬件层面如何体现？' : '能否用一个最小反例验证本章的核心推论？'
+        ];
+        const prefill = comp.anchorKp ? '请结合上文细讲「' + comp.anchorKp + '」' : '';
+        const presetsHtml = presets.map(function (q) {
+          return '<button type="button" class="preset-chip inline-preset-btn" data-preset="' + escapeHtml(q) + '">' + escapeHtml(q) + '</button>';
+        }).join('');
+
+        return (
+          '<div class="inline-ask-box" id="activeInlineComposer">' +
+            '<div class="inline-ask-head">' +
+              '<span>新添切口旁批笺 | ' + kpText + '（不污染主线上下文）</span>' +
+              '<button type="button" class="btn-ghost-close" id="closeInlineComposerBtn">收起</button>' +
+            '</div>' +
+            '<div class="inline-ask-presets">' + presetsHtml + '</div>' +
+            '<form class="inline-ask-row" id="inlineComposerForm">' +
+              '<input type="text" class="inline-ask-input" id="inlineComposerInput" value="' + escapeHtml(prefill) + '" placeholder="输入旁路小追问，回车在切口生成新旁批笺..." autocomplete="off">' +
+              '<button type="submit" class="btn-teal-solid">落笔批注</button>' +
+            '</form>' +
+          '</div>'
+        );
+      }
+
+      function buildSlipCardHtml(slip) {
+        const isSelected = state.selectedSlipIds.has(slip.id);
+        const mergedChapters = findMergedChaptersForSlip(slip.id);
+        const mergedBadgeHtml = mergedChapters.length > 0
+          ? '<span class="slip-merged-tag">已入' + escapeHtml(mergedChapters[mergedChapters.length - 1].folioLabel) + '</span>'
+          : '';
+        const tierClass = slip.tier >= 2 ? ' tier-2' : '';
+        const selectedClass = isSelected ? ' selected' : '';
+        const focusClass = state.hoveredSlipId === slip.id ? ' wire-focus' : '';
+        const isStreaming = state.streamingIds.has(slip.id);
+
+        const composerHtml = (state.activeComposer && state.activeComposer.targetType === 'slip' && state.activeComposer.targetId === slip.id)
+          ? buildInlineComposerHtml(state.activeComposer)
+          : '';
+
+        const answerHtml = formatRichText(slip.answer, 'slip', slip.id) + (isStreaming ? '<span class="stream-caret"></span>' : '');
+
+        return (
+          '<aside class="marginalia-slip' + tierClass + selectedClass + focusClass + '" id="dom-' + slip.id + '" data-slip-id="' + slip.id + '">' +
+            '<div class="slip-header">' +
+              '<div class="slip-title-group">' +
+                '<span class="slip-id-label">' + escapeHtml(slip.label) + '</span>' +
+                (slip.anchorKp ? '<span class="slip-anchor-tag">锚定「' + escapeHtml(slip.anchorKp) + '」</span>' : '') +
+              '</div>' +
+              '<div class="slip-actions-right">' +
+                mergedBadgeHtml +
+                '<button type="button" class="slip-lasso-btn" data-toggle-slip="' + slip.id + '" title="圈选此旁批笺以备并入下一章">' +
+                  '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">' +
+                    (isSelected
+                      ? '<path d="M2.2 6.2L4.8 8.8L9.8 3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+                      : '<circle cx="6" cy="6" r="4.2" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 1.5"/>') +
+                  '</svg>' +
+                  '<span>' + (isSelected ? '已圈选' : '圈入') + '</span>' +
+                '</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="slip-question">「' + escapeHtml(slip.question) + '」</div>' +
+            '<div class="slip-answer">' + answerHtml + '</div>' +
+            composerHtml +
+            '<div class="slip-foot">' +
+              '<button type="button" class="slip-follow-btn" data-follow-slip="' + slip.id + '">＋ 继续追问</button>' +
+              '<span class="slip-model-meta">' + escapeHtml(slip.model) + '</span>' +
+            '</div>' +
+            '<svg class="slip-dogear" viewBox="0 0 13 13" fill="none" aria-hidden="true">' +
+              '<path d="M0 13L13 0V13H0Z" fill="#EFF2EE"/>' +
+              '<path d="M0 13V0H13L0 13Z" fill="#E4ECE5" opacity="0.65"/>' +
+              '<path d="M0 0.5H12.5V13" stroke="#C7D3CA" stroke-width="0.9"/>' +
+            '</svg>' +
+          '</aside>'
+        );
+      }
+
+      function getChapterSlipsRecursive(chapterId) {
+        const result = [];
+        function collectChildren(pType, pId) {
+          data.slips.forEach(function (s) {
+            if (s.parentType === pType && s.parentId === pId) {
+              result.push(s);
+              collectChildren('slip', s.id);
+            }
+          });
+        }
+        collectChildren('chapter', chapterId);
+        return result;
+      }
+
+      function renderAll() {
+        lectureScroll.classList.toggle('mode-horizontal', state.orientation === 'horizontal');
+
+        // 1. 渲染主线讲义各章
+        const chaptersHtml = data.chapters.map(function (ch) {
+          const mergedCount = ch.mergedSlipIds ? ch.mergedSlipIds.length : 0;
+          const sealHtml = mergedCount > 0
+            ? (
+              '<button type="button" class="merge-seal-btn" data-toggle-digest="' + ch.id + '" data-seal-for="' + ch.id + '" title="点击展开或收起本章收拢的旁批提要">' +
+                '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">' +
+                  '<rect x="1.5" y="1.5" width="9" height="9" stroke="currentColor" stroke-width="1.1"/>' +
+                  '<path d="M3.8 6L5.4 7.6L8.4 4.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>' +
+                '</svg>' +
+                '<span>收拢 ' + mergedCount + ' 笺</span>' +
+              '</button>'
+            )
+            : '<span class="chapter-lineage-note">纯净主线推演</span>';
+
+          let digestHtml = '';
+          if (mergedCount > 0) {
+            const items = ch.mergedSlipIds.map(function (sid) {
+              const s = data.slips.find(function (x) { return x.id === sid; });
+              if (!s) return '';
+              const plainAns = s.answer.replace(/\{\{kp:([^}]+)\}\}/g, '「$1」').replace(/`([^`]+)`/g, '$1');
+              const summaryText = ch.mergeMode === 'raw'
+                ? '原文记录 — 问：「' + escapeHtml(s.question) + '」 答：' + escapeHtml(plainAns)
+                : '要义提炼 — 围绕「' + escapeHtml(s.anchorKp || s.label) + '」厘清：' + escapeHtml(plainAns.slice(0, 68)) + (plainAns.length > 68 ? '……' : '');
+              return '<li><strong>' + escapeHtml(s.label) + '</strong>：' + summaryText + '</li>';
+            }).join('');
+
+            digestHtml = (
+              '<div class="merged-digest-box' + (ch.digestOpen ? ' open' : '') + '" id="digest-' + ch.id + '">' +
+                '<div class="digest-head">' +
+                  '<span>并入主线的切口旁批认知提要（' + (ch.mergeMode === 'raw' ? '原文并入' : 'Squash 提炼要义') + '）</span>' +
+                  '<span>共 ' + mergedCount + ' 笺</span>' +
+                '</div>' +
+                '<ul class="digest-list">' + items + '</ul>' +
+              '</div>'
+            );
+          }
+
+          const isStreaming = state.streamingIds.has(ch.id);
+          const parasHtml = ch.paragraphs.map(function (p, idx) {
+            const caret = (isStreaming && idx === ch.paragraphs.length - 1) ? '<span class="stream-caret"></span>' : '';
+            return '<p>' + formatRichText(p, 'chapter', ch.id) + caret + '</p>';
+          }).join('');
+
+          const codeHtml = ch.codeBlock
+            ? (
+              '<figure class="code-figure">' +
+                '<figcaption class="code-figcaption">' +
+                  '<span>' + escapeHtml(ch.codeBlock.caption) + '</span>' +
+                  '<span>ES2024 标准实现</span>' +
+                '</figcaption>' +
+                '<pre class="code-pre"><code>' + ch.codeBlock.lines + '</code></pre>' +
+              '</figure>'
+            )
+            : '';
+
+          const composerHtml = (state.activeComposer && state.activeComposer.targetType === 'chapter' && state.activeComposer.targetId === ch.id)
+            ? buildInlineComposerHtml(state.activeComposer)
+            : '';
+
+          // 移动端内嵌折叠旁批笺（仅 <= 768px 渲染，避免 DOM ID 重复）
+          let mobileDrawerHtml = '';
+          if (state.isMobile) {
+            const chSlips = getChapterSlipsRecursive(ch.id);
+            if (chSlips.length > 0) {
+              mobileDrawerHtml = (
+                '<details class="mobile-slips-drawer" open>' +
+                  '<summary class="mobile-drawer-summary">本章切口旁批笺（' + chSlips.length + ' 笺）</summary>' +
+                  '<div class="mobile-slips-stack">' +
+                    chSlips.map(buildSlipCardHtml).join('') +
+                  '</div>' +
+                '</details>'
+              );
+            }
+          }
+
+          return (
+            '<section class="lecture-chapter" id="dom-' + ch.id + '" data-chapter-id="' + ch.id + '">' +
+              '<div class="chapter-brow-line">' +
+                '<div class="chapter-brow-left">' +
+                  '<span class="chapter-folio-no">' + escapeHtml(ch.folioLabel) + '</span>' +
+                  '<span class="chapter-lineage-note">讲义版心正录</span>' +
+                '</div>' +
+                sealHtml +
+              '</div>' +
+              '<div class="chapter-q-row">' +
+                '<span class="q-rubric-char">问</span>' +
+                '<h2 class="chapter-q-h2">' + escapeHtml(ch.question) + '</h2>' +
+              '</div>' +
+              digestHtml +
+              '<div class="chapter-prose">' + parasHtml + '</div>' +
+              codeHtml +
+              composerHtml +
+              '<div class="chapter-foot-bar">' +
+                '<button type="button" class="foot-action-btn" data-add-chapter-slip="' + ch.id + '">' +
+                  '<span>＋ 添一页旁批</span>' +
+                '</button>' +
+                '<span class="chapter-author-meta">' + escapeHtml(ch.authorModel) + ' 撰稿</span>' +
+              '</div>' +
+              mobileDrawerHtml +
+            '</section>'
+          );
+        }).join('');
+
+        chaptersFlow.innerHTML = chaptersHtml;
+
+        // 2. 桌面端渲染切口旁批小笺层
+        if (state.isMobile) {
+          slipsLayer.innerHTML = '';
+        } else {
+          slipsLayer.innerHTML = data.slips.map(buildSlipCardHtml).join('');
+        }
+
+        // 3. 更新底部收拢书签匣与顶栏读数
+        renderMergeTray();
+        updateHeaderReadouts();
+
+        // 4. 计算旁批小笺防重叠排版与 SVG 引线
+        scheduleLayout();
+
+        // 若有刚打开的内联输入框则聚焦
+        if (state.activeComposer && state.activeComposer.justOpened) {
+          state.activeComposer.justOpened = false;
+          const inp = document.getElementById('inlineComposerInput');
+          if (inp) {
+            inp.focus();
+            inp.setSelectionRange(inp.value.length, inp.value.length);
+          }
+        }
+      }
+
+      function renderMergeTray() {
+        const count = state.selectedSlipIds.size;
+        if (count === 0) {
+          mergeTray.classList.remove('visible');
+          return;
+        }
+        mergeTray.classList.add('visible');
+        traySealCount.textContent = '收拢 ' + count + ' 笺';
+
+        document.getElementById('modeSquashBtn').classList.toggle('active', state.mergeMode === 'squash');
+        document.getElementById('modeRawBtn').classList.toggle('active', state.mergeMode === 'raw');
+
+        const pillsHtml = Array.from(state.selectedSlipIds).map(function (sid) {
+          const s = data.slips.find(function (x) { return x.id === sid; });
+          if (!s) return '';
+          const tag = s.anchorKp ? (s.label + ' | ' + s.anchorKp) : s.label;
+          return (
+            '<span class="selected-slip-capsule">' +
+              '<span>' + escapeHtml(tag) + '</span>' +
+              '<button type="button" class="capsule-remove-btn" data-remove-selected="' + s.id + '" title="移出收拢队列">×</button>' +
+            '</span>'
+          );
+        }).join('');
+
+        trayPillsRow.innerHTML = pillsHtml + '<button type="button" class="tray-clear-btn" id="trayClearAllBtn">清空圈选</button>';
+      }
+
+      /* ==================== 切口坐标防重叠排版与 SVG 钢笔引线引擎 ==================== */
+      let layoutRaf = 0;
+      function scheduleLayout() {
+        if (layoutRaf) cancelAnimationFrame(layoutRaf);
+        layoutRaf = requestAnimationFrame(function () {
+          layoutRaf = 0;
+          performLayoutAndDrawWires();
+        });
+      }
+      window.__qfScheduleLayout = scheduleLayout;
+
+      /* 获取某元素相对于 canvasStage 未缩放坐标系的几何矩形 */
+      function getStageBox(el) {
+        if (!el) return null;
+        const stageRect = canvasStage.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const z = state.zoom || 1;
+        return {
+          left: (r.left - stageRect.left) / z,
+          top: (r.top - stageRect.top) / z,
+          right: (r.right - stageRect.left) / z,
+          bottom: (r.bottom - stageRect.top) / z,
+          width: r.width / z,
+          height: r.height / z,
+          cx: (r.left + r.width / 2 - stageRect.left) / z,
+          cy: (r.top + r.height / 2 - stageRect.top) / z
+        };
+      }
+
+      function findAnchorElement(slip) {
+        const ownerDom = document.getElementById('dom-' + slip.parentId);
+        if (!ownerDom) return null;
+        if (slip.anchorKp) {
+          const kpButtons = ownerDom.querySelectorAll('.kp-mark');
+          for (let i = 0; i < kpButtons.length; i++) {
+            if (kpButtons[i].getAttribute('data-kp') === slip.anchorKp) {
+              return kpButtons[i];
+            }
+          }
+        }
+        return ownerDom;
+      }
+
+      function performLayoutAndDrawWires() {
+        if (state.isMobile) {
+          wiresGroup.innerHTML = '';
+          return;
+        }
+
+        const scrollBox = getStageBox(lectureScroll);
+        if (!scrollBox) return;
+
+        if (state.orientation === 'vertical') {
+          layoutSlipsVertical(scrollBox);
+        } else {
+          layoutSlipsHorizontal(scrollBox);
+        }
+
+        drawAllSvgWires(scrollBox);
+      }
+
+      function layoutSlipsVertical(scrollBox) {
+        const foreGutter = 66;
+        const tierGapX = 36;
+        const tier1X = scrollBox.right + foreGutter;
+
+        // 按层级分桶，先排 Tier 1，再根据排好后的父笺位置排 Tier 2、Tier 3...
+        let maxTier = 1;
+        data.slips.forEach(function (s) { if (s.tier > maxTier) maxTier = s.tier; });
+
+        for (let t = 1; t <= maxTier; t++) {
+          const tierSlips = data.slips.filter(function (s) { return s.tier === t; });
+          const colX = tier1X + (t - 1) * (312 + tierGapX);
+
+          const items = tierSlips.map(function (s, idx) {
+            const dom = document.getElementById('dom-' + s.id);
+            const anchorEl = findAnchorElement(s);
+            const anchorBox = getStageBox(anchorEl);
+            const idealY = anchorBox ? (anchorBox.top - 10) : (scrollBox.top + idx * 180);
+            return { slip: s, dom: dom, idealY: idealY, order: idx };
+          }).filter(function (it) { return Boolean(it.dom); });
+
+          items.sort(function (a, b) {
+            return (a.idealY - b.idealY) || (a.order - b.order);
+          });
+
+          let cursorY = scrollBox.top + 6;
+          items.forEach(function (it) {
+            const y = Math.max(cursorY, it.idealY);
+            it.dom.style.left = Math.round(colX) + 'px';
+            it.dom.style.top = Math.round(y) + 'px';
+            const h = it.dom.offsetHeight || 165;
+            cursorY = y + h + 16;
+          });
+        }
+      }
+
+      function layoutSlipsHorizontal(scrollBox) {
+        // 横卷折页模式：每章折页下方悬挂其所属旁批小笺（分双子列紧凑悬挂）
+        const topBaseY = scrollBox.bottom + 54;
+
+        data.chapters.forEach(function (ch) {
+          const chDom = document.getElementById('dom-' + ch.id);
+          const chBox = getStageBox(chDom);
+          if (!chBox) return;
+
+          const directSlips = data.slips.filter(function (s) {
+            return s.parentType === 'chapter' && s.parentId === ch.id;
+          });
+
+          // 双列瀑布排布每折下的旁批笺，二级笺紧贴其父笺正下方
+          const colWidth = 304;
+          const colGap = 18;
+          const colHeights = [topBaseY, topBaseY];
+
+          directSlips.forEach(function (s, idx) {
+            const colIdx = (directSlips.length === 1) ? 0 : (colHeights[0] <= colHeights[1] ? 0 : 1);
+            const x = chBox.left + colIdx * (colWidth + colGap);
+            let y = colHeights[colIdx];
+
+            function placeChain(currSlip, depthOffset) {
+              const dom = document.getElementById('dom-' + currSlip.id);
+              if (!dom) return;
+              dom.style.left = Math.round(x + depthOffset * 14) + 'px';
+              dom.style.top = Math.round(y) + 'px';
+              y += (dom.offsetHeight || 160) + 18;
+
+              const children = data.slips.filter(function (c) {
+                return c.parentType === 'slip' && c.parentId === currSlip.id;
+              });
+              children.forEach(function (child) {
+                placeChain(child, depthOffset + 1);
+              });
+            }
+
+            placeChain(s, 0);
+            colHeights[colIdx] = y;
+          });
+        });
+      }
+
+      function drawAllSvgWires(scrollBox) {
+        const svgParts = [];
+
+        // 1. 绘制每张旁批小笺从锚定考点词牵出的松石青钢笔引线
+        data.slips.forEach(function (slip) {
+          const slipDom = document.getElementById('dom-' + slip.id);
+          if (!slipDom) return;
+          const slipBox = getStageBox(slipDom);
+          const anchorEl = findAnchorElement(slip);
+          const anchorBox = getStageBox(anchorEl);
+          if (!slipBox || !anchorBox) return;
+
+          const isHighlighted = (state.hoveredSlipId === slip.id) || state.selectedSlipIds.has(slip.id);
+          const hiCls = isHighlighted ? ' highlighted' : '';
+
+          if (state.orientation === 'vertical') {
+            if (slip.parentType === 'chapter') {
+              // 从正文考点词下沿空白行距槽水平牵至讲义切口纸缘，再以三次贝塞尔曲线接入旁批小笺
+              const startX = Math.min(anchorBox.right + 1, scrollBox.right - 6);
+              const lineChannelY = anchorBox.bottom + 1.5;
+              const foreEdgeX = scrollBox.right;
+              const endX = slipBox.left;
+              const endY = slipBox.top + 22;
+              const ctrlOffset = Math.max(24, (endX - foreEdgeX) * 0.52);
+
+              svgParts.push(
+                '<path class="leader-path in-paper' + hiCls + '" d="M ' + startX.toFixed(1) + ' ' + lineChannelY.toFixed(1) +
+                ' L ' + foreEdgeX.toFixed(1) + ' ' + lineChannelY.toFixed(1) + '"/>'
+              );
+              svgParts.push(
+                '<path class="leader-path' + hiCls + '" d="M ' + foreEdgeX.toFixed(1) + ' ' + lineChannelY.toFixed(1) +
+                ' C ' + (foreEdgeX + ctrlOffset).toFixed(1) + ' ' + lineChannelY.toFixed(1) + ', ' +
+                (endX - ctrlOffset).toFixed(1) + ' ' + endY.toFixed(1) + ', ' +
+                endX.toFixed(1) + ' ' + endY.toFixed(1) + '"/>'
+              );
+              svgParts.push('<circle class="wire-nib-dot" cx="' + startX.toFixed(1) + '" cy="' + lineChannelY.toFixed(1) + '" r="2.1"/>');
+              svgParts.push('<circle class="wire-fore-ring" cx="' + foreEdgeX.toFixed(1) + '" cy="' + lineChannelY.toFixed(1) + '" r="2.8"/>');
+              svgParts.push('<circle class="wire-nib-dot" cx="' + endX.toFixed(1) + '" cy="' + endY.toFixed(1) + '" r="2.4"/>');
+            } else {
+              // 从父旁批笺内子考点词牵向右侧二级旁批笺
+              const parentDom = document.getElementById('dom-' + slip.parentId);
+              const parentBox = getStageBox(parentDom);
+              const foreX = parentBox ? parentBox.right : anchorBox.right;
+              const startX = Math.min(anchorBox.right + 1, foreX - 4);
+              const y0 = anchorBox.bottom + 1;
+              const endX = slipBox.left;
+              const endY = slipBox.top + 22;
+              const dx = Math.max(18, (endX - foreX) * 0.52);
+
+              svgParts.push(
+                '<path class="leader-path in-paper' + hiCls + '" d="M ' + startX.toFixed(1) + ' ' + y0.toFixed(1) +
+                ' L ' + foreX.toFixed(1) + ' ' + y0.toFixed(1) + '"/>'
+              );
+              svgParts.push(
+                '<path class="leader-path' + hiCls + '" d="M ' + foreX.toFixed(1) + ' ' + y0.toFixed(1) +
+                ' C ' + (foreX + dx).toFixed(1) + ' ' + y0.toFixed(1) + ', ' +
+                (endX - dx).toFixed(1) + ' ' + endY.toFixed(1) + ', ' +
+                endX.toFixed(1) + ' ' + endY.toFixed(1) + '"/>'
+              );
+              svgParts.push('<circle class="wire-fore-ring" cx="' + foreX.toFixed(1) + '" cy="' + y0.toFixed(1) + '" r="2.5"/>');
+              svgParts.push('<circle class="wire-nib-dot" cx="' + endX.toFixed(1) + '" cy="' + endY.toFixed(1) + '" r="2.4"/>');
+            }
+          } else {
+            // 横卷折页模式：自折页底部切口垂挂牵向下方旁批笺顶边书签线
+            if (slip.parentType === 'chapter') {
+              const startX = anchorBox.cx;
+              const startY = anchorBox.bottom + 1.5;
+              const foldEdgeY = scrollBox.bottom;
+              const endX = slipBox.left + 38;
+              const endY = slipBox.top;
+              const dy = Math.max(20, (endY - foldEdgeY) * 0.52);
+
+              svgParts.push(
+                '<path class="leader-path in-paper' + hiCls + '" d="M ' + startX.toFixed(1) + ' ' + startY.toFixed(1) +
+                ' L ' + startX.toFixed(1) + ' ' + foldEdgeY.toFixed(1) + '"/>'
+              );
+              svgParts.push(
+                '<path class="leader-path' + hiCls + '" d="M ' + startX.toFixed(1) + ' ' + foldEdgeY.toFixed(1) +
+                ' C ' + startX.toFixed(1) + ' ' + (foldEdgeY + dy).toFixed(1) + ', ' +
+                endX.toFixed(1) + ' ' + (endY - dy).toFixed(1) + ', ' +
+                endX.toFixed(1) + ' ' + endY.toFixed(1) + '"/>'
+              );
+              svgParts.push('<circle class="wire-fore-ring" cx="' + startX.toFixed(1) + '" cy="' + foldEdgeY.toFixed(1) + '" r="2.8"/>');
+              svgParts.push('<circle class="wire-nib-dot" cx="' + endX.toFixed(1) + '" cy="' + endY.toFixed(1) + '" r="2.4"/>');
+            } else {
+              const parentDom = document.getElementById('dom-' + slip.parentId);
+              const parentBox = getStageBox(parentDom);
+              const pBottom = parentBox ? parentBox.bottom : anchorBox.bottom;
+              const sx = parentBox ? (parentBox.left + 28) : anchorBox.cx;
+              const ex = slipBox.left + 28;
+              const ey = slipBox.top;
+              svgParts.push(
+                '<path class="leader-path' + hiCls + '" d="M ' + sx.toFixed(1) + ' ' + pBottom.toFixed(1) +
+                ' C ' + sx.toFixed(1) + ' ' + (pBottom + 10).toFixed(1) + ', ' +
+                ex.toFixed(1) + ' ' + (ey - 10).toFixed(1) + ', ' +
+                ex.toFixed(1) + ' ' + ey.toFixed(1) + '"/>'
+              );
+              svgParts.push('<circle class="wire-nib-dot" cx="' + ex.toFixed(1) + '" cy="' + ey.toFixed(1) + '" r="2.3"/>');
+            }
+          }
+        });
+
+        // 2. 绘制收拢并入主线章节标题「收拢 N 笺」印记处的松石青虚线汇流弧线
+        data.chapters.forEach(function (ch) {
+          if (!ch.mergedSlipIds || ch.mergedSlipIds.length === 0) return;
+          const chDom = document.getElementById('dom-' + ch.id);
+          if (!chDom) return;
+          const sealEl = chDom.querySelector('[data-seal-for="' + ch.id + '"]');
+          const sealBox = getStageBox(sealEl || chDom);
+          if (!sealBox) return;
+
+          ch.mergedSlipIds.forEach(function (sid, idx) {
+            const slipDom = document.getElementById('dom-' + sid);
+            const slipBox = getStageBox(slipDom);
+            if (!slipBox) return;
+
+            const isHi = (state.hoveredChapterMergeId === ch.id) || (state.hoveredSlipId === sid);
+            const hiCls = isHi ? ' highlighted' : '';
+
+            if (state.orientation === 'vertical') {
+              // 从旁批小笺下缘或左缘柔顺弧线汇入讲义右切口的「收拢 N 笺」方章
+              const fromBottom = slipBox.left > scrollBox.right + 120;
+              const sx = fromBottom ? (slipBox.left + 26) : slipBox.left;
+              const sy = fromBottom ? slipBox.bottom : (slipBox.bottom - 18);
+              const tx = scrollBox.right - 2;
+              const ty = sealBox.cy + (idx - (ch.mergedSlipIds.length - 1) / 2) * 5;
+              const corridorX = scrollBox.right + 28 + idx * 10;
+
+              const d = fromBottom
+                ? ('M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) +
+                   ' C ' + sx.toFixed(1) + ' ' + (Math.max(sy + 42, ty)).toFixed(1) + ', ' +
+                   (corridorX + 40).toFixed(1) + ' ' + ty.toFixed(1) + ', ' +
+                   tx.toFixed(1) + ' ' + ty.toFixed(1))
+                : ('M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) +
+                   ' C ' + corridorX.toFixed(1) + ' ' + sy.toFixed(1) + ', ' +
+                   (corridorX + 6).toFixed(1) + ' ' + ty.toFixed(1) + ', ' +
+                   tx.toFixed(1) + ' ' + ty.toFixed(1));
+
+              svgParts.push('<path class="merge-arc-path' + hiCls + '" d="' + d + '" marker-end="url(#mergeNibArrow)"/>');
+              svgParts.push('<circle class="wire-nib-dot" cx="' + sx.toFixed(1) + '" cy="' + sy.toFixed(1) + '" r="2.5"/>');
+            } else {
+              // 横卷折页模式：从前折下方旁批小笺向上汇入目标折页底部对应方章走廊
+              const sx = slipBox.right - 26;
+              const sy = slipBox.top;
+              const chBox = getStageBox(chDom);
+              const tx = chBox ? (chBox.left + 36 + idx * 16) : sealBox.cx;
+              const ty = scrollBox.bottom + 2;
+              const midY = scrollBox.bottom + 26 + idx * 8;
+
+              const d = 'M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) +
+                ' C ' + sx.toFixed(1) + ' ' + midY.toFixed(1) + ', ' +
+                tx.toFixed(1) + ' ' + (midY + 10).toFixed(1) + ', ' +
+                tx.toFixed(1) + ' ' + ty.toFixed(1);
+
+              svgParts.push('<path class="merge-arc-path' + hiCls + '" d="' + d + '" marker-end="url(#mergeNibArrow)"/>');
+              svgParts.push('<circle class="wire-nib-dot" cx="' + sx.toFixed(1) + '" cy="' + sy.toFixed(1) + '" r="2.5"/>');
+            }
+          });
+        });
+
+        wiresGroup.innerHTML = svgParts.join('');
+      }
+
+      /* ==================== 流式逐字打字机生成引擎 ==================== */
+      function streamTextIntoSlip(slip, fullAnswer) {
+        if (state.streamingIds.has(slip.id)) {
+          clearInterval(state.streamingIds.get(slip.id));
+        }
+        // 将 {{kp:xxx}} 视为原子 token，防止流式截断标记语法
+        const tokens = [];
+        const regex = /\{\{kp:[^}]+\}\}|`[^`]+`|[\s\S]/g;
+        let m;
+        while ((m = regex.exec(fullAnswer)) !== null) {
+          tokens.push(m[0]);
+        }
+
+        let pos = 0;
+        slip.answer = '';
+        const timer = setInterval(function () {
+          pos = Math.min(tokens.length, pos + 3);
+          slip.answer = tokens.slice(0, pos).join('');
+          if (pos >= tokens.length) {
+            clearInterval(timer);
+            state.streamingIds.delete(slip.id);
+          }
+          renderAll();
+        }, 26);
+        state.streamingIds.set(slip.id, timer);
+      }
+
+      function streamParagraphsIntoChapter(chapter, fullParagraphs) {
+        if (state.streamingIds.has(chapter.id)) {
+          clearInterval(state.streamingIds.get(chapter.id));
+        }
+        const joined = fullParagraphs.join('\n\n');
+        const tokens = [];
+        const regex = /\{\{kp:[^}]+\}\}|`[^`]+`|[\s\S]/g;
+        let m;
+        while ((m = regex.exec(joined)) !== null) {
+          tokens.push(m[0]);
+        }
+
+        let pos = 0;
+        chapter.paragraphs = [''];
+        const timer = setInterval(function () {
+          pos = Math.min(tokens.length, pos + 5);
+          const partial = tokens.slice(0, pos).join('');
+          chapter.paragraphs = partial.split('\n\n');
+          if (pos >= tokens.length) {
+            clearInterval(timer);
+            state.streamingIds.delete(chapter.id);
+          }
+          renderAll();
+        }, 24);
+        state.streamingIds.set(chapter.id, timer);
+      }
+
+      /* 生成新旁批笺回复内容 */
+      function synthesizeSlipAnswer(question, anchorKp) {
+        if (anchorKp && KP_KNOWLEDGE[anchorKp]) {
+          return KP_KNOWLEDGE[anchorKp].answer;
+        }
+        // 针对任意自由提问提炼关键字并划出新荧光考点
+        const cleanQ = question.replace(/[？?！!。，,\s]/g, '');
+        const focusTerm = anchorKp || (cleanQ.length >= 4 ? cleanQ.slice(0, 6) : '执行现场');
+        return '围绕「' + focusTerm + '」拆解：运行时需区分编译期静态约束与执行期动态开销。只要在边界处建立明确的{{kp:不变量守卫}}，并将隐式耦合状态收敛为可观测的{{kp:显式上下文快照}}，即可在保持可读性的同时彻底规避隐式栈风险。';
+      }
+
+      /* 生成新主线章节内容（区分「收拢旁批」与「纯净续写」） */
+      function synthesizeChapterContent(question, mergedSlips, mergeMode) {
+        if (mergedSlips.length > 0) {
+          const anchorNames = mergedSlips.map(function (s) {
+            return '「' + (s.anchorKp || s.label) + '」';
+          }).join('、');
+
+          const p1 = (mergeMode === 'raw'
+            ? '承接前文收拢并入的 ' + mergedSlips.length + ' 张旁批原笺（涵盖' + anchorNames + '），我们将分散在页边切口的技术求证正式收束进主线讲义：'
+            : '经 Squash 提炼' + anchorNames + '等 ' + mergedSlips.length + ' 张切口旁批的核心要义，主线在此无需背负冗长问答过程，直接锚定已验证的底层约束推进下一步设计：');
+
+          const p2 = '针对「' + question.replace(/[？?]/g, '') + '」，工程落地应将堆上状态容器升级为可暂停、可观测的{{kp:分片工作调度器}}：一方面沿用常数级指针弹出的紧凑帧结构以压低内存抖动，另一方面在每轮批次末尾设立{{kp:时间预算检查点}}与异常快照钩子，使深层推演既具备显式栈的安全上限，又兼顾调用链的可调试性。';
+          return [p1, p2];
+        }
+
+        // 纯净继续主线（完全隔离旁批笺）
+        return [
+          '在完全隔绝旁路枝节干扰的纯净主线下，我们顺沿前两章「递归模型—显式工作栈」的骨架继续纵深推演。对于「' + question.replace(/[？?]/g, '') + '」，关键在于辨析控制流转移究竟由函数返回值驱动，还是由显式状态标签驱动。',
+          '当业务结构从单链线性递归扩展至多叉树或图结构时，推荐引入轻量级{{kp:蹦床调度循环}}（Trampoline）或双栈协同的{{kp:访问染色标记}}：每次迭代仅推进一步惰性求值闭包（Thunk），既保持递归式的清晰声明语义，又将物理调用栈深度严格锁死在单层常数级。'
+        ];
+      }
+
+      /* ==================== 核心业务动作 ==================== */
+      function spawnMarginaliaSlip(targetType, targetId, anchorKp, questionText) {
+        const q = (questionText || '').trim();
+        if (!q) return;
+
+        let tier = 1;
+        let label = '';
+        if (targetType === 'slip') {
+          const parentSlip = data.slips.find(function (s) { return s.id === targetId; });
+          tier = parentSlip ? Math.min(3, parentSlip.tier + 1) : 2;
+          const parentNum = parentSlip ? parentSlip.label.replace(/^[^\d]+/, '') : '1';
+          const siblingCount = data.slips.filter(function (s) {
+            return s.parentType === 'slip' && s.parentId === targetId;
+          }).length + 1;
+          const prefix = tier === 2 ? '二级旁批笺 ' : '三级旁批笺 ';
+          label = prefix + parentNum + '.' + siblingCount;
+        } else {
+          const topCount = data.slips.filter(function (s) { return s.tier === 1; }).length + 1;
+          label = '旁批笺 ' + topCount;
+        }
+
+        const newSlip = {
+          id: 'slip-dyn-' + Date.now(),
+          label: label,
+          tier: tier,
+          parentType: targetType,
+          parentId: targetId,
+          anchorKp: anchorKp || null,
+          model: document.getElementById('sideModelSelect').value,
+          question: q,
+          answer: ''
+        };
+
+        data.slips.push(newSlip);
+        state.activeComposer = null;
+        renderAll();
+
+        const fullAns = synthesizeSlipAnswer(q, anchorKp);
+        streamTextIntoSlip(newSlip, fullAns);
+      }
+
+      function appendMainlineChapter(questionText, useSelectedSlips) {
+        const q = (questionText || '').trim();
+        if (!q) return;
+
+        const mergedIds = useSelectedSlips ? Array.from(state.selectedSlipIds) : [];
+        const mergedObjs = mergedIds.map(function (id) {
+          return data.slips.find(function (s) { return s.id === id; });
+        }).filter(Boolean);
+
+        const nextIdx = data.chapters.length + 1;
+        const newCh = {
+          id: 'ch-' + nextIdx + '-' + Date.now(),
+          folioLabel: chapterName(nextIdx),
+          authorModel: document.getElementById('mainModelSelect').value,
+          question: q,
+          mergedSlipIds: mergedIds,
+          mergeMode: state.mergeMode,
+          digestOpen: mergedIds.length > 0,
+          paragraphs: [''],
+          codeBlock: null
+        };
+
+        data.chapters.push(newCh);
+        if (useSelectedSlips) {
+          state.selectedSlipIds.clear();
+          mergeQuestionInput.value = '';
+        } else {
+          pureContinueInput.value = '';
+        }
+
+        renderAll();
+
+        const fullParas = synthesizeChapterContent(q, mergedObjs, newCh.mergeMode);
+        streamParagraphsIntoChapter(newCh, fullParas);
+
+        // 平滑将视口移至新生成的章节处
+        requestAnimationFrame(function () {
+          focusElementInViewport('dom-' + newCh.id);
+        });
+      }
+
+      function focusElementInViewport(domId) {
+        if (state.isMobile) {
+          const el = document.getElementById(domId);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+        const el = document.getElementById(domId);
+        const box = getStageBox(el);
+        if (!box) return;
+        const vpRect = deskViewport.getBoundingClientRect();
+
+        if (state.orientation === 'vertical') {
+          const targetY = 70 - box.top * state.zoom;
+          state.panY = Math.min(20, targetY);
+        } else {
+          const targetX = vpRect.width * 0.34 - box.cx * state.zoom;
+          state.panX = Math.min(36, targetX);
+        }
+        applyStageTransform();
+        scheduleLayout();
+      }
+
+      /* ==================== 事件绑定：点击考点、旁批、书眉控制 ==================== */
+      document.addEventListener('click', function (e) {
+        const target = e.target;
+
+        // 关闭课题下拉框
+        if (!target.closest('.topic-switcher-wrap')) {
+          document.getElementById('topicDropdown').classList.remove('open');
+        }
+
+        // 1. 点击荧光考点词
+        const kpBtn = target.closest('.kp-mark');
+        if (kpBtn) {
+          e.stopPropagation();
+          const kp = kpBtn.getAttribute('data-kp');
+          const ownerType = kpBtn.getAttribute('data-owner-type');
+          const ownerId = kpBtn.getAttribute('data-owner-id');
+          state.activeComposer = {
+            targetType: ownerType,
+            targetId: ownerId,
+            anchorKp: kp,
+            justOpened: true
+          };
+          renderAll();
+          return;
+        }
+
+        // 2. 点击章末「＋ 添一页旁批」
+        const addChSlipBtn = target.closest('[data-add-chapter-slip]');
+        if (addChSlipBtn) {
+          const chId = addChSlipBtn.getAttribute('data-add-chapter-slip');
+          state.activeComposer = {
+            targetType: 'chapter',
+            targetId: chId,
+            anchorKp: null,
+            justOpened: true
+          };
+          renderAll();
+          return;
+        }
+
+        // 3. 点击小笺底部「＋ 继续追问」
+        const followSlipBtn = target.closest('[data-follow-slip]');
+        if (followSlipBtn) {
+          const slipId = followSlipBtn.getAttribute('data-follow-slip');
+          state.activeComposer = {
+            targetType: 'slip',
+            targetId: slipId,
+            anchorKp: null,
+            justOpened: true
+          };
+          renderAll();
+          return;
+        }
+
+        // 4. 关闭内联追问框
+        if (target.closest('#closeInlineComposerBtn')) {
+          state.activeComposer = null;
+          renderAll();
+          return;
+        }
+
+        // 5. 内联预设问题点击即填入
+        const inlinePreset = target.closest('.inline-preset-btn');
+        if (inlinePreset) {
+          const inp = document.getElementById('inlineComposerInput');
+          if (inp) {
+            inp.value = inlinePreset.getAttribute('data-preset') || '';
+            inp.focus();
+          }
+          return;
+        }
+
+        // 6. 卷尾纯净续写预设点击
+        const purePreset = target.closest('.pure-preset-btn');
+        if (purePreset) {
+          pureContinueInput.value = purePreset.getAttribute('data-q') || '';
+          pureContinueInput.focus();
+          return;
+        }
+
+        // 7. 点击小笺右上角「圈入 / 已圈选」
+        const toggleSlipBtn = target.closest('[data-toggle-slip]');
+        if (toggleSlipBtn) {
+          const sid = toggleSlipBtn.getAttribute('data-toggle-slip');
+          if (state.selectedSlipIds.has(sid)) {
+            state.selectedSlipIds.delete(sid);
+          } else {
+            state.selectedSlipIds.add(sid);
+          }
+          renderAll();
+          return;
+        }
+
+        // 8. 底部书签匣移除单个已选小笺或清空
+        const removeSelBtn = target.closest('[data-remove-selected]');
+        if (removeSelBtn) {
+          state.selectedSlipIds.delete(removeSelBtn.getAttribute('data-remove-selected'));
+          renderAll();
+          return;
+        }
+
+        if (target.closest('#trayClearAllBtn')) {
+          state.selectedSlipIds.clear();
+          renderAll();
+          return;
+        }
+
+        // 9. 点击章节标题旁「收拢 N 笺」方形绀蓝印记展开/收起提要
+        const digestBtn = target.closest('[data-toggle-digest]');
+        if (digestBtn) {
+          const chId = digestBtn.getAttribute('data-toggle-digest');
+          const ch = data.chapters.find(function (c) { return c.id === chId; });
+          if (ch) {
+            ch.digestOpen = !ch.digestOpen;
+            renderAll();
+          }
+          return;
+        }
+      });
+
+      // 提交内联旁批追问
+      document.addEventListener('submit', function (e) {
+        if (e.target && e.target.id === 'inlineComposerForm') {
+          e.preventDefault();
+          const inp = document.getElementById('inlineComposerInput');
+          if (inp && state.activeComposer) {
+            spawnMarginaliaSlip(
+              state.activeComposer.targetType,
+              state.activeComposer.targetId,
+              state.activeComposer.anchorKp,
+              inp.value
+            );
+          }
+        }
+      });
+
+      // 提交纯净继续主线
+      document.getElementById('pureContinueForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!pureContinueInput.value.trim()) {
+          pureContinueInput.value = '如果把递归函数改成异步蹦床函数（Trampoline），与显式工作栈相比有何利弊？';
+        }
+        appendMainlineChapter(pureContinueInput.value, false);
+      });
+
+      // 提交收拢旁批并开新章
+      document.getElementById('mergeContinueForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (state.selectedSlipIds.size === 0) return;
+        if (!mergeQuestionInput.value.trim()) {
+          fillSuggestedMergeQuestion();
+        }
+        appendMainlineChapter(mergeQuestionInput.value, true);
+      });
+
+      function fillSuggestedMergeQuestion() {
+        const anchors = Array.from(state.selectedSlipIds).map(function (sid) {
+          const s = data.slips.find(function (x) { return x.id === sid; });
+          return s ? (s.anchorKp || s.label) : '';
+        }).filter(Boolean);
+        mergeQuestionInput.value = '结合所圈选的「' + anchors.join('」与「') + '」旁批结论，如何在前端长任务里实现可中断的显式栈分片调度？';
+        mergeQuestionInput.focus();
+      }
+
+      document.getElementById('trayFillSuggestBtn').addEventListener('click', fillSuggestedMergeQuestion);
+
+      document.getElementById('modeSquashBtn').addEventListener('click', function () {
+        state.mergeMode = 'squash';
+        renderMergeTray();
+      });
+      document.getElementById('modeRawBtn').addEventListener('click', function () {
+        state.mergeMode = 'raw';
+        renderMergeTray();
+      });
+
+      // 鼠标悬停旁批小笺或合并方章时，联动高亮 SVG 引线与合并弧线
+      document.addEventListener('mouseover', function (e) {
+        const slipEl = e.target.closest('.marginalia-slip');
+        const sealEl = e.target.closest('[data-seal-for]');
+        const nextSlipId = slipEl ? slipEl.getAttribute('data-slip-id') : null;
+        const nextSealCh = sealEl ? sealEl.getAttribute('data-seal-for') : null;
+
+        if (nextSlipId !== state.hoveredSlipId || nextSealCh !== state.hoveredChapterMergeId) {
+          state.hoveredSlipId = nextSlipId;
+          state.hoveredChapterMergeId = nextSealCh;
+          scheduleLayout();
+        }
+      });
+
+      /* ==================== 书眉控制栏：方向切换、缩放、重置与课题下拉 ==================== */
+      document.getElementById('topicSwitchBtn').addEventListener('click', function () {
+        const dd = document.getElementById('topicDropdown');
+        dd.classList.toggle('open');
+      });
+
+      document.getElementById('topicDropdown').addEventListener('click', function (e) {
+        const opt = e.target.closest('.topic-option');
+        if (!opt) return;
+        const topic = opt.getAttribute('data-topic');
+        document.getElementById('topicDropdown').classList.remove('open');
+        if (topic === 'reset') {
+          state.streamingIds.forEach(function (t) { clearInterval(t); });
+          state.streamingIds.clear();
+          data = createInitialData();
+          state.selectedSlipIds.clear();
+          state.activeComposer = null;
+          resetViewToHead();
+          renderAll();
+        }
+      });
+
+      function setOrientation(nextOrient) {
+        if (state.orientation === nextOrient) return;
+        state.orientation = nextOrient;
+        document.getElementById('btnOrientVertical').classList.toggle('active', nextOrient === 'vertical');
+        document.getElementById('btnOrientHorizontal').classList.toggle('active', nextOrient === 'horizontal');
+        resetViewToHead();
+        renderAll();
+      }
+
+      document.getElementById('btnOrientVertical').addEventListener('click', function () {
+        setOrientation('vertical');
+      });
+      document.getElementById('btnOrientHorizontal').addEventListener('click', function () {
+        setOrientation('horizontal');
+      });
+
+      function zoomAtPoint(newZoom, clientX, clientY) {
+        const clamped = Math.min(1.65, Math.max(0.55, newZoom));
+        const vpRect = deskViewport.getBoundingClientRect();
+        const px = clientX - vpRect.left;
+        const py = clientY - vpRect.top;
+        const worldX = (px - state.panX) / state.zoom;
+        const worldY = (py - state.panY) / state.zoom;
+
+        state.zoom = clamped;
+        state.panX = px - worldX * state.zoom;
+        state.panY = py - worldY * state.zoom;
+        applyStageTransform();
+        scheduleLayout();
+      }
+
+      document.getElementById('btnZoomIn').addEventListener('click', function () {
+        const r = deskViewport.getBoundingClientRect();
+        zoomAtPoint(state.zoom + 0.1, r.left + r.width / 2, r.top + r.height / 2);
+      });
+      document.getElementById('btnZoomOut').addEventListener('click', function () {
+        const r = deskViewport.getBoundingClientRect();
+        zoomAtPoint(state.zoom - 0.1, r.left + r.width / 2, r.top + r.height / 2);
+      });
+      document.getElementById('btnZoomReset').addEventListener('click', function () {
+        const r = deskViewport.getBoundingClientRect();
+        zoomAtPoint(1, r.left + r.width / 2, r.top + r.height / 2);
+      });
+
+      function resetViewToHead() {
+        state.zoom = 1;
+        state.panX = 0;
+        state.panY = 0;
+        applyStageTransform();
+        scheduleLayout();
+      }
+
+      document.getElementById('btnBackToHead').addEventListener('click', resetViewToHead);
+
+      /* ==================== 画布交互：左键拖动平移、滚轮平移、Ctrl+滚轮缩放 ==================== */
+      let isPanning = false;
+      let panStartX = 0;
+      let panStartY = 0;
+      let panOriginX = 0;
+      let panOriginY = 0;
+
+      /* 右键手绘套索状态 */
+      let isLassoing = false;
+      let lassoPoints = [];
+      let lassoInitialSelection = new Set();
+      let rightDownSlipId = null;
+
+      // 屏蔽画布原生右键菜单，输入框内保留原生右键
+      deskViewport.addEventListener('contextmenu', function (e) {
+        if (e.target.closest('input, textarea')) return;
+        e.preventDefault();
+      });
+
+      deskViewport.addEventListener('mousedown', function (e) {
+        if (state.isMobile) return;
+
+        // 右键：启动手绘套索画圈收拢旁批
+        if (e.button === 2) {
+          if (e.target.closest('input, textarea')) return;
+          e.preventDefault();
+          isLassoing = true;
+          deskViewport.classList.add('lassoing');
+          const vpRect = deskViewport.getBoundingClientRect();
+          lassoPoints = [[e.clientX - vpRect.left, e.clientY - vpRect.top]];
+          // 若按住 Shift 可叠加圈选；默认保留已有圈选并在套索触碰时加入
+          lassoInitialSelection = new Set(state.selectedSlipIds);
+          const hitSlip = e.target.closest('.marginalia-slip');
+          rightDownSlipId = hitSlip ? hitSlip.getAttribute('data-slip-id') : null;
+          updateLassoPolygon();
+          return;
+        }
+
+        // 左键：空白书桌拖动平移画布（讲义正文与小笺内保留文字正常划选）
+        if (e.button === 0) {
+          if (e.target.closest('.lecture-scroll, .marginalia-slip, button, input, select, textarea, a')) {
+            return;
+          }
+          isPanning = true;
+          deskViewport.classList.add('panning');
+          panStartX = e.clientX;
+          panStartY = e.clientY;
+          panOriginX = state.panX;
+          panOriginY = state.panY;
+        }
+      });
+
+      window.addEventListener('mousemove', function (e) {
+        if (isPanning) {
+          state.panX = panOriginX + (e.clientX - panStartX);
+          state.panY = panOriginY + (e.clientY - panStartY);
+          applyStageTransform();
+          return;
+        }
+
+        if (isLassoing) {
+          const vpRect = deskViewport.getBoundingClientRect();
+          const pt = [e.clientX - vpRect.left, e.clientY - vpRect.top];
+          const prev = lassoPoints[lassoPoints.length - 1];
+          if (Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) >= 4) {
+            lassoPoints.push(pt);
+            updateLassoPolygon();
+            evaluateLassoHits(vpRect);
+          }
+        }
+      });
+
+      window.addEventListener('mouseup', function (e) {
+        if (isPanning && e.button === 0) {
+          isPanning = false;
+          deskViewport.classList.remove('panning');
+        }
+
+        if (isLassoing && e.button === 2) {
+          isLassoing = false;
+          deskViewport.classList.remove('lassoing');
+
+          // 判断是否为单点右键轻击某张旁批小笺（移动距离很短）
+          let pathLen = 0;
+          for (let i = 1; i < lassoPoints.length; i++) {
+            pathLen += Math.hypot(lassoPoints[i][0] - lassoPoints[i - 1][0], lassoPoints[i][1] - lassoPoints[i - 1][1]);
+          }
+          if (pathLen < 8 && rightDownSlipId) {
+            if (state.selectedSlipIds.has(rightDownSlipId)) {
+              state.selectedSlipIds.delete(rightDownSlipId);
+            } else {
+              state.selectedSlipIds.add(rightDownSlipId);
+            }
+          }
+
+          lassoPoints = [];
+          lassoPolygon.setAttribute('points', '');
+          rightDownSlipId = null;
+          renderAll();
+        }
+      });
+
+      function updateLassoPolygon() {
+        const ptsAttr = lassoPoints.map(function (p) {
+          return p[0].toFixed(1) + ',' + p[1].toFixed(1);
+        }).join(' ');
+        lassoPolygon.setAttribute('points', ptsAttr);
+      }
+
+      /* 射线法判断点是否在套索多边形内 + 套索折线是否擦过小笺矩形 */
+      function pointInPolygon(px, py, poly) {
+        let inside = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const xi = poly[i][0], yi = poly[i][1];
+          const xj = poly[j][0], yj = poly[j][1];
+          const intersect = ((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-6) + xi);
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      }
+
+      function rectHitByLasso(rect, poly) {
+        if (poly.length < 2) return false;
+        // 1. 套索任意采样点落入卡片内
+        for (let i = 0; i < poly.length; i++) {
+          const p = poly[i];
+          if (p[0] >= rect.left && p[0] <= rect.right && p[1] >= rect.top && p[1] <= rect.bottom) {
+            return true;
+          }
+        }
+        // 2. 卡片中心或四角任意一点被圈入多边形内部
+        if (poly.length >= 3) {
+          const samplePts = [
+            [(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2],
+            [rect.left + 12, rect.top + 12],
+            [rect.right - 12, rect.top + 12],
+            [rect.left + 12, rect.bottom - 12],
+            [rect.right - 12, rect.bottom - 12]
+          ];
+          for (let k = 0; k < samplePts.length; k++) {
+            if (pointInPolygon(samplePts[k][0], samplePts[k][1], poly)) return true;
+          }
+        }
+        return false;
+      }
+
+      function evaluateLassoHits(vpRect) {
+        const nextSet = new Set(lassoInitialSelection);
+        data.slips.forEach(function (s) {
+          const dom = document.getElementById('dom-' + s.id);
+          if (!dom) return;
+          const r = dom.getBoundingClientRect();
+          const localRect = {
+            left: r.left - vpRect.left,
+            top: r.top - vpRect.top,
+            right: r.right - vpRect.left,
+            bottom: r.bottom - vpRect.top
+          };
+          if (rectHitByLasso(localRect, lassoPoints)) {
+            nextSet.add(s.id);
+          }
+        });
+
+        let changed = nextSet.size !== state.selectedSlipIds.size;
+        if (!changed) {
+          nextSet.forEach(function (id) {
+            if (!state.selectedSlipIds.has(id)) changed = true;
+          });
+        }
+
+        if (changed) {
+          state.selectedSlipIds = nextSet;
+          // 实时切换选中高亮态而不打断套索轨迹
+          data.slips.forEach(function (s) {
+            const dom = document.getElementById('dom-' + s.id);
+            if (!dom) return;
+            const sel = state.selectedSlipIds.has(s.id);
+            dom.classList.toggle('selected', sel);
+            const btnSpan = dom.querySelector('.slip-lasso-btn span');
+            if (btnSpan) btnSpan.textContent = sel ? '已圈选' : '圈入';
+          });
+          renderMergeTray();
+          updateHeaderReadouts();
+          scheduleLayout();
+        }
+      }
+
+      // 滚轮平移与 Ctrl + 滚轮光标中心缩放
+      deskViewport.addEventListener('wheel', function (e) {
+        if (state.isMobile) return;
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) {
+          const factor = e.deltaY < 0 ? 1.08 : 0.925;
+          zoomAtPoint(state.zoom * factor, e.clientX, e.clientY);
+        } else {
+          state.panX -= e.deltaX;
+          state.panY -= e.deltaY;
+          applyStageTransform();
+        }
+      }, { passive: false });
+
+      // 监听窄屏响应式切换
+      const mq = window.matchMedia('(max-width: 768px)');
+      mq.addEventListener('change', function (ev) {
+        state.isMobile = ev.matches;
+        renderAll();
+        applyStageTransform();
+      });
+
+      window.addEventListener('resize', function () {
+        scheduleLayout();
+      });
+
+      /* ==================== 首屏启动 ==================== */
+      renderAll();
+      applyStageTransform();
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          scheduleLayout();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

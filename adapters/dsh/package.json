@@ -1,0 +1,41 @@
+{
+  "name": "dsh-question-flow",
+  "version": "0.2.0",
+  "description": "QuestionFlow 分支对话学习画布 DSH 插件：复用主仓库 miniapp/node 与 miniapp/client，通过 ctx.llm / ctx.sessions / ctx.webServer 接入真实 DSH 宿主（数据存于 ~/.dsh/dsh-question-flow/）。",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "license": "MIT",
+  "author": "huang-yi-dae",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "question-flow",
+    "branching-canvas"
+  ],
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

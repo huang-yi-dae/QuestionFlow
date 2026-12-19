@@ -1,0 +1,4 @@
+.local-preview-data/
+dist/
+node_modules/
+*.tmp-*
