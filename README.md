@@ -2,64 +2,62 @@
   <img src="./icon.svg" alt="QuestionFlow Logo" width="96" height="96" />
 </p>
 
-<h1 align="center">QuestionFlow</h1>
+<h1 align="center">QuestionFlow 分支对话画布</h1>
 
 <p align="center">
-  A branching learning conversation canvas — highlight keypoints inline, fork isolated side inquiries, and merge selected insights back to the main trunk with a right-click freehand lasso.
+  面向深度学习的分支对话画布：主线自动划考点、旁路小节点复用上文追问不打乱主线、按住右键手绘套索画圈像 Git 分支一样并回主线。
 </p>
 
 <p align="center">
-  <a href="./README.zh-CN.md">中文说明</a> · <a href="./CHANGELOG.md">Changelog</a> · <a href="./LICENSE">MIT License</a>
+  <a href="./README.en.md">English</a> · <a href="./CHANGELOG.md">更新日志</a> · <a href="./LICENSE">MIT 协议</a>
 </p>
 
-## Why QuestionFlow?
+## 解决什么问题？
 
-When learning a complex topic in a linear chat, asking follow-up questions about unfamiliar terms quickly clutters and derails your main conversation context. **QuestionFlow** keeps your main learning thread clean while letting you branch off side inquiries freely and merge back only what matters — just like Git branches for your brain.
+在线性聊天里学东西时，只要遇到一个看不懂的概念继续追问，整条对话上下文很快就会乱掉。**QuestionFlow** 把对话拆成「纯净主线脊柱 + 隔离旁路追问」——平时遇到不懂的考点随时点开小节点追问，学明白后按住右键画圈套索，只把关键结论合并回主线，不污染主线上下文。
 
-## Features
+## 核心特性
 
-- **Main Trunk & Inline Keypoints**: AI replies automatically highlight key concepts inline (`<kp>`). Click any keypoint to fork an isolated micro-node without polluting the main trunk context.
-- **Git-Style Merge (Right-Click Lasso)**: Left-drag to pan and click; hold **Right-Click** to draw a freehand lasso around branch nodes (or toggle individual cards) and merge them back into the next trunk node via **Squash** summary or **Raw** concatenation.
-- **Pure Fast-Forward**: Skip side branches and continue the main trunk cleanly.
-- **Dual Light Themes**: Switch between `blueprint` (Spatial Drafting) and `marker` (Swiss Hard-Edge Sticky Notes).
-- **Three View Modes & Dual Orientation**:
-  - `canvas`: Infinite branching canvas (`vertical` or `horizontal` main trunk).
-  - `radial`: Concentric knowledge atlas where newly added 1st-ring branches always appear on the rightmost side while older branches automatically shift left.
-  - `columns`: Three-column Miller Columns directory view.
-- **Host Model Sync**: Reads the host's configured models via `context.agent.models()` with separate Trunk and Branch model selectors.
+- **主线划考点**：AI 主线回复自动高亮核心考点（`<kp>`），点击任意考点即可派生旁路追问小节点（支持多级孙节点）。
+- **左键平移、右键套索合并**：默认左键拖动平移画布与点击考点；按住**右键拖动**手绘套索圈选多个小节点，支持 `Squash 精简提炼` 或 `原文完整拼接` 并回主线。
+- **纯净继续主线**：不圈选旁路小节点直接提问，则自动忽略枝节问答，保持主线干净。
+- **双纯亮色主题**：`制图`（方向二：冷瓷白十字网格 + 钴蓝/琥珀母线）与 `硬边`（方向三：石板蓝格 + 硬投影便利贴 + 柠檬黄考点）。
+- **三种交互视图与横竖排切换**：
+  - `拓扑`：无限二维分支画布，支持**竖排 / 横排**主线切换。
+  - `星图`：同心圆知识星图——**新增一环追问永远位于主轴最右侧，旧追问自动向左推移**。
+  - `多栏`：三栏级联目录（主线 / 一级追问 / 二级深挖），无需缩放即可高速扫读。
+- **同步宿主双模型**：读取 MiniMax Code 宿主模型列表，支持为主线与旁路小段分别选择模型。
 
-## Tested environment
+## 单仓库多端部署形态
 
-- **Host**: MiniMax Code `3.1.20` (Mini App schema v2, `engines.mcode: ">=3.1.20"`)
-- **Standalone preview & tests**: Node.js `>=20` on Windows 11 (`node scripts/standalone-dev.mjs`, `node --test test/question-flow.test.mjs`)
+以下四个形态共用同一套 `miniapp/node/` 后端与 `miniapp/client/` 前端核心，可直接放在**同一个 GitHub 仓库**中发布：
 
-## Data & access
-
-- **Permissions requested**: `agent: ["run"]` in `miniapp/miniapp.json` to execute isolated Trunk and Branch turns using the user's configured host models.
-- **Local storage**: Board documents and layout preferences (`trunkDirection`, `theme`, `viewMode`) are persisted atomically inside the host-provided `context.dataDir`.
-- **Network access**: No external analytics, telemetry, or third-party servers are contacted by this Mini App. Standalone preview stores temporary demo data in the OS temp directory (`os.tmpdir()`).
-
-## Multi-Target Deployment (Single Repository)
-
-All targets share the exact same `miniapp/node/` backend and `miniapp/client/` frontend inside one repository:
-
-| Target | Entry / Artifact | Notes |
+| 形态 | 入口 / 产物 | 说明 |
 |---|---|---|
-| **MiniMax Code Mini App** | Root `package.json` + `.minimax-plugin/plugin.json` + `miniapp/` | Schema v2, zero `node_modules`, syncs host models automatically |
-| **Windows Desktop `.exe`** | `scripts/build-exe.ps1` → `dist/QuestionFlow.exe` | Zero-console native WinForms tray launcher opening Edge/Chrome in standalone `--app` window mode |
-| **Standalone Web (FE+BE)** | `node scripts/standalone-dev.mjs` | Runs on `http://127.0.0.1:4320/board` with `OPENAI_API_KEY` or built-in streaming demo tutor |
-| **DSH Plugin** | `adapters/dsh/` (`cordis.patch.yml`, `index.js`, `client.js`) | Mounts the same core runtime on port `4322` with isolated data under `~/.dsh/dsh-question-flow/` |
+| **MiniMax Code Mini App** | 根目录 `package.json` + `.minimax-plugin/plugin.json` + `miniapp/` | 严格保持根 `package.json` 纯净零依赖，直接复用宿主模型 |
+| **Windows 桌面 `.exe`** | `scripts/build-exe.ps1` → `dist/QuestionFlow.exe` | 零黑框原生托盘启动器，双击即拉起本地服务并以独立桌面窗口模式打开，右键托盘可完整退出 |
+| **独立前后端 / Web UI** | `node scripts/standalone-dev.mjs` | 启动于 `http://127.0.0.1:4320/board`，支持环境变量接入 OpenAI 兼容接口或内置演示导师 |
+| **DSH 插件** | `adapters/dsh/`（`cordis.patch.yml`、`index.js`、`client.js`） | 通过 `ctx.llm` / `ctx.sessions` / `ctx.webServer` 挂载同源 `/dsh-question-flow/board`，数据隔离于 `~/.dsh/dsh-question-flow/` |
 
-## Development
+## 本地预览与测试
 
 ```bash
-# Run unit & HTTP lifecycle tests
+# 运行核心布局、套索、上下文编译与生命周期测试
 node --test test/question-flow.test.mjs
 
-# Launch standalone browser preview (uses temp data dir + built-in demo tutor)
+# 启动独立浏览器预览（数据自动存于系统临时目录）
 node scripts/standalone-dev.mjs
+
+# 编译 Windows 桌面启动器 EXE（输出 dist/QuestionFlow.exe）
+pwsh -File scripts/build-exe.ps1
 ```
 
-## License
+## 数据与权限
 
-MIT — see [LICENSE](./LICENSE).
+- 仅申请 `agent: ["run"]` 宿主权限，用于调用用户在 MiniMax Code 中已配置的模型。
+- 画布数据与视图偏好（`trunkDirection`、`theme`、`viewMode`）仅保存在宿主分配的 `context.dataDir` 本地目录中。
+- 不包含任何第三方遥测或外部上传行为。
+
+## 许可证
+
+MIT — 详见 [LICENSE](./LICENSE)。
