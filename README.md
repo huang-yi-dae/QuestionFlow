@@ -27,6 +27,13 @@
   - `星图`：同心圆知识星图——**新增一环追问永远位于主轴最右侧，旧追问自动向左推移**。
   - `多栏`：三栏级联目录（主线 / 一级追问 / 二级深挖），无需缩放即可高速扫读。
 - **同步宿主双模型**：读取 MiniMax Code 宿主模型列表，支持为主线与旁路小段分别选择模型。
+- **保存并分享（唯一分享码）**：点顶栏「分享」即保存并发布，分享码由 `HMAC(账号密钥, 账号 ID + 画布 ID)` 派生（`QF-XXXX-XXXX-XXXX`）——同一份画布反复分享永远是同一个码，只会刷新快照。
+- **案例阅读页与导入闭环**：`/s/<code>`（长别名 `/share/<code>`）是只读案例长页（主线脊柱 + 旁路追问森林 + 考点标签），可一键「导入到我的画布」克隆成可继续对话的新画布；侧栏「我的案例」管理已发布的案例。独立 Web 部署（`scripts/web-server.mjs`）与 Mini App 共用同一 `dataDir`，同一条分享码在三端指向同一份案例。
+
+## 分享与案例库
+
+- 设计说明（编码推导、存储布局、接口、脱敏规则、验收）：[`docs/05-Share-and-Case-Library.md`](./docs/05-Share-and-Case-Library.md)
+- 增长打法参考（为什么这么做）：[`docs/04-Higgsfield-Growth-Playbook.md`](./docs/04-Higgsfield-Growth-Playbook.md)
 
 ## 单仓库多端部署形态
 
@@ -42,8 +49,8 @@
 ## 本地预览与测试
 
 ```bash
-# 运行核心布局、套索、上下文编译与生命周期测试
-node --test test/question-flow.test.mjs
+# 运行核心布局、套索、上下文编译、生命周期与分享/案例库测试
+node --test test/question-flow.test.mjs test/share.test.mjs
 
 # 启动独立浏览器预览（数据自动存于系统临时目录）
 node scripts/standalone-dev.mjs
@@ -56,6 +63,7 @@ pwsh -File scripts/build-exe.ps1
 
 - 仅申请 `agent: ["run"]` 宿主权限，用于调用用户在 MiniMax Code 中已配置的模型。
 - 画布数据与视图偏好（`trunkDirection`、`theme`、`viewMode`）仅保存在宿主分配的 `context.dataDir` 本地目录中。
+- 分享走本地：账号身份（`identity.json`）、案例快照与浏览/导入计数全部落在 `context.dataDir`，不上传任何第三方；快照会剔除会话 ID、模型选型与视口等运行期字段。
 - 不包含任何第三方遥测或外部上传行为。
 
 ## 许可证

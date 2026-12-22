@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN" class="qf-case-html" data-theme="light" data-skin="blueprint">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QuestionFlow 案例</title>
+    <meta name="description" content="QuestionFlow 学习案例：主线划考点 + 旁路追问 + 套索并回主线的一份可复用学习记录。" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="qf-case-page">
+    <header class="qf-case-top">
+      <div class="qf-case-brand">
+        <span class="qf-brand-dot" aria-hidden="true"></span>
+        <span class="qf-case-brand-text">QuestionFlow</span>
+        <span class="qf-case-brand-sub">学习案例</span>
+      </div>
+      <div class="qf-case-top-actions">
+        <button type="button" class="qf-case-code-btn" id="caseCodeBtn" title="点击复制分享码">QF-••••-••••-••••</button>
+        <button type="button" class="qf-secondary-btn" id="btnCaseCopyLink">复制链接</button>
+        <button type="button" class="qf-primary-btn" id="btnCaseImport">导入到我的画布</button>
+      </div>
+    </header>
+
+    <main class="qf-case-main" id="caseMain" aria-live="polite">
+      <section class="qf-case-hero" id="caseHero">
+        <div class="qf-case-loading"><span class="qf-pulse-dot"></span><span>正在读取案例快照…</span></div>
+      </section>
+      <div class="qf-case-body" id="caseBody"></div>
+    </main>
+
+    <footer class="qf-case-foot">
+      <span>分享码 <code id="caseFootCode">—</code></span>
+      <span class="qf-case-foot-sep">·</span>
+      <span>同一份画布反复分享始终是同一个码（HMAC(账号, 画布 ID)）</span>
+      <span class="qf-case-foot-sep">·</span>
+      <a href="/board">打开我的工作台</a>
+    </footer>
+
+    <div class="qf-toast" id="caseToast" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="/share-view.mjs"></script>
+  </body>
+</html>

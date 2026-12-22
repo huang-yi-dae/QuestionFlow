@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { compileTurnPlan } from './context-compiler.mjs';
+import { createShareStore } from './share.mjs';
 import { assertSafeId, createBoardStore } from './store.mjs';
 import { createTurnRunner, sanitizeModelSelection } from './turn-runner.mjs';
 
@@ -22,8 +23,10 @@ const MIME_TYPES = {
 
 const STATIC_CLIENT_ALLOWLIST = new Set([
   'index.html',
+  'share.html',
   'styles.css',
   'app.mjs',
+  'share-view.mjs',
   'kp-parser.mjs',
   'canvas-layout-lasso.mjs',
 ]);
@@ -117,6 +120,7 @@ function collectSubtreeIds(nodes, rootNodeId) {
 export async function start(context) {
   const clientDir = join(context.pluginRoot, 'miniapp', 'client');
   const store = createBoardStore(context.dataDir);
+  const shareStore = createShareStore(context.dataDir);
   let pluginVersion = '0.2.0';
   try {
     const manifestRaw = await readFile(
@@ -169,6 +173,24 @@ export async function start(context) {
       // 1. Static Client Surface (`/board`, `/`, `/icon.png`, and whitelisted ESM/CSS assets)
       if (method === 'GET' && (pathname === '/' || pathname === '/board' || pathname.startsWith('/board/'))) {
         const html = await readFile(join(clientDir, 'index.html'));
+        response.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+        });
+        response.end(html);
+        return;
+      }
+
+      // 1b. Public Case Reader — canonical `/s/<code>`, long alias `/share/<code>` (web gateway contract)
+      //     The page reads the code from the URL, so both prefixes serve the same shell.
+      if (
+        method === 'GET' &&
+        (pathname === '/s' ||
+          pathname.startsWith('/s/') ||
+          pathname === '/share' ||
+          pathname.startsWith('/share/'))
+      ) {
+        const html = await readFile(join(clientDir, 'share.html'));
         response.writeHead(200, {
           'content-type': 'text/html; charset=utf-8',
           'cache-control': 'no-store',
@@ -578,6 +600,90 @@ export async function start(context) {
         }
       }
 
+
+      // 8. Sharing & Case Library (`/api/boards/:id/share`, `/api/cases`, `/api/shares/:code`)
+      const sharePublishMatch = pathname.match(/^\/api\/boards\/([a-zA-Z0-9_-]{1,64})\/share$/);
+      if (sharePublishMatch && method === 'POST') {
+        const board = await store.getBoard(sharePublishMatch[1]);
+        if (!board) {
+          sendJson(response, 404, { error: 'board_not_found' });
+          return;
+        }
+        const body = await readJsonBody(request);
+        const nodeIds = Array.isArray(body.nodeIds)
+          ? body.nodeIds.filter((id) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id))
+          : null;
+        // 保存并分享：同一 (账号, 任务) 幂等复用同一个分享码
+        const published = await shareStore.publish(board, { nodeIds });
+        sendJson(response, 200, {
+          ...published,
+          account: await shareStore.whoAmI(),
+        });
+        return;
+      }
+
+      if (pathname === '/api/cases' && method === 'GET') {
+        const [cases, account] = await Promise.all([shareStore.listCases(), shareStore.whoAmI()]);
+        sendJson(response, 200, { cases, account });
+        return;
+      }
+
+      const caseImportMatch = pathname.match(/^\/api\/cases\/(QF-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4})\/import$/);
+      if (caseImportMatch && method === 'POST') {
+        const imported = await shareStore.importCase(caseImportMatch[1]);
+        if (!imported) {
+          sendJson(response, 404, { error: 'case_not_found' });
+          return;
+        }
+        await store.saveBoard(imported.board, { setActive: true });
+        const listing = await store.listBoards();
+        sendJson(response, 201, {
+          board: imported.board,
+          boards: listing.boards,
+          share: imported.share,
+        });
+        return;
+      }
+
+      const caseMatch = pathname.match(/^\/api\/cases\/(QF-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4})$/);
+      if (caseMatch && method === 'GET') {
+        const countView = url.searchParams.get('view') === '1';
+        const share = await shareStore.getCase(caseMatch[1], { countView });
+        if (!share) {
+          sendJson(response, 404, { error: 'case_not_found' });
+          return;
+        }
+        sendJson(response, 200, {
+          case: {
+            code: share.code,
+            title: share.title,
+            summary: share.summary,
+            tags: share.tags,
+            stats: share.stats,
+            cover: share.cover,
+            publisher: share.publisher,
+            createdAtMs: share.createdAtMs,
+            updatedAtMs: share.updatedAtMs,
+            views: share.views,
+            imports: share.imports,
+          },
+          snapshot: share.snapshot,
+          account: await shareStore.whoAmI(),
+        });
+        return;
+      }
+
+      const shareDeleteMatch = pathname.match(/^\/api\/shares\/(QF-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4})$/);
+      if (shareDeleteMatch && method === 'DELETE') {
+        const removed = await shareStore.unpublish(shareDeleteMatch[1]);
+        if (!removed) {
+          sendJson(response, 404, { error: 'case_not_found' });
+          return;
+        }
+        sendJson(response, 200, { cases: await shareStore.listCases() });
+        return;
+      }
+
       sendJson(response, 404, { error: 'not_found', path: pathname });
     } catch (error) {
       const code =
@@ -585,8 +691,10 @@ export async function start(context) {
       const status =
         code === 'INVALID_ARGUMENTS'
           ? 400
-          : code === 'REQUEST_NOT_FOUND'
-            ? 404
+          : code === 'PERMISSION_DENIED'
+            ? 403
+            : code === 'REQUEST_NOT_FOUND'
+              ? 404
             : code === 'BUSY'
               ? 409
               : code === 'PAYLOAD_TOO_LARGE'

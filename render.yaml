@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: questionflow
+    runtime: node
+    plan: free
+    buildCommand: "echo 'Zero-dependency Node.js app — no build needed'"
+    startCommand: "node scripts/web-server.mjs"
+    healthCheckPath: /healthz
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: DEFAULT_PROVIDER
+        value: stepfun
+      - key: DEFAULT_MODEL
+        value: step-2-mini
+      - key: STEPFUN_API_KEY
+        sync: false
+      - key: ADMIN_TOKEN
+        generateValue: true

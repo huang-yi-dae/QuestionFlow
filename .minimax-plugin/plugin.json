@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "question-flow",
   "displayName": "QuestionFlow 分支对话画布",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "面向深度学习的分支对话画布：主线自动划考点、旁路小节点复用上文追问不打乱主线、支持手绘套索画圈将精选追问并回主线。",
   "author": "huang-yi-dae",
   "icon": "icon.png",

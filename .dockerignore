@@ -1,0 +1,10 @@
+.git
+.env
+.env.local
+data
+dist
+market-submission
+miniapps
+design-demos
+node_modules
+*.log

@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QuestionFlow · 模型与后台管理</title>
+    <style>
+      :root {
+        --bg: #f6f8fc;
+        --card: #ffffff;
+        --line: #dbe3ef;
+        --ink: #0f172a;
+        --muted: #64748b;
+        --primary: #2563eb;
+        --primary-soft: #eff6ff;
+        --ok: #15803d;
+        --ok-soft: #dcfce7;
+        --warn: #b45309;
+        --warn-soft: #fef3c7;
+        --danger: #dc2626;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.5;
+      }
+      .wrap { max-width: 980px; margin: 0 auto; padding: 24px 20px 64px; }
+      header {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 16px; flex-wrap: wrap; margin-bottom: 20px;
+      }
+      h1 { margin: 0; font-size: 20px; }
+      .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+      .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .card {
+        background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+        padding: 18px 20px; margin-bottom: 16px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      }
+      .card h2 { margin: 0 0 12px; font-size: 15px; }
+      .badge {
+        display: inline-flex; align-items: center; padding: 2px 8px;
+        border-radius: 999px; font-size: 12px; font-weight: 600;
+      }
+      .badge.env { background: var(--primary-soft); color: var(--primary); }
+      .badge.admin { background: var(--warn-soft); color: var(--warn); }
+      .badge.on { background: var(--ok-soft); color: var(--ok); }
+      .badge.off { background: #e2e8f0; color: #475569; }
+      label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+      input, select, textarea {
+        width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+        border-radius: 8px; font-size: 13px; background: #fff; color: var(--ink);
+      }
+      button {
+        padding: 7px 13px; border-radius: 8px; border: 1px solid var(--line);
+        background: #fff; color: var(--ink); font-size: 13px; cursor: pointer;
+      }
+      button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+      button.danger { color: var(--danger); border-color: #fecaca; }
+      button:disabled { opacity: 0.55; cursor: not-allowed; }
+      .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+      .provider-item {
+        border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+        margin-bottom: 10px; background: #fcfdff;
+      }
+      .provider-head {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 12px; flex-wrap: wrap; margin-bottom: 8px;
+      }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+      .status-bar {
+        padding: 10px 14px; border-radius: 8px; font-size: 13px;
+        margin-bottom: 16px; display: none;
+      }
+      .status-bar.show { display: block; }
+      .status-bar.ok { background: var(--ok-soft); color: var(--ok); }
+      .status-bar.err { background: #fee2e2; color: var(--danger); }
+      .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+      a.btn-link {
+        text-decoration: none; padding: 7px 13px; border-radius: 8px;
+        border: 1px solid var(--line); background: #fff; color: var(--ink); font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <h1>QuestionFlow · 模型与后台管理</h1>
+          <div class="sub">自动扫描 <code>&lt;PREFIX&gt;_API_KEY</code> 环境变量，并可在此动态管理默认模型与运行时配置</div>
+        </div>
+        <div class="row">
+          <a class="btn-link" href="/board">← 返回画布</a>
+          <button id="btnRefresh" type="button">刷新状态</button>
+        </div>
+      </header>
+
+      <div id="statusBar" class="status-bar"></div>
+
+      <!-- Auth Gate (only shown when server requires ADMIN_TOKEN) -->
+      <section id="authCard" class="card" style="display:none;">
+        <h2>管理员验证</h2>
+        <div class="row">
+          <input id="inputAdminToken" type="password" placeholder="输入环境变量 ADMIN_TOKEN" style="max-width:320px;" />
+          <button id="btnSaveToken" class="primary" type="button">验证并进入</button>
+        </div>
+      </section>
+
+      <div id="mainContent" style="display:none;">
+        <!-- Default Model Selection -->
+        <section class="card">
+          <h2>默认对话模型（用户进入画布即生效）</h2>
+          <div class="grid-2">
+            <div>
+              <label for="selDefaultTrunk">主线默认模型</label>
+              <select id="selDefaultTrunk"></select>
+            </div>
+            <div>
+              <label for="selDefaultBranch">旁路小节点 / Squash 默认模型</label>
+              <select id="selDefaultBranch"></select>
+            </div>
+          </div>
+          <div class="row" style="margin-top:12px;">
+            <button id="btnSaveDefaults" class="primary" type="button">保存默认模型</button>
+            <span class="hint" id="defaultHint"></span>
+          </div>
+        </section>
+
+        <!-- Discovered & Configured Providers -->
+        <section class="card">
+          <h2>已检测到的模型供应商（ENV 自动发现 + 运行时配置）</h2>
+          <div id="providerList"></div>
+          <div class="hint">
+            环境变量规范：任意 <code>&lt;PREFIX&gt;_API_KEY</code> 会自动注册，可选配
+            <code>&lt;PREFIX&gt;_BASE_URL</code>、<code>&lt;PREFIX&gt;_MODEL</code> / <code>&lt;PREFIX&gt;_MODELS</code>、<code>&lt;PREFIX&gt;_DISPLAY_NAME</code>。
+            例如 <code>STEPFUN_API_KEY</code>、<code>DEEPSEEK_API_KEY</code>、<code>GLM_API_KEY</code>。
+          </div>
+        </section>
+
+        <!-- Add or Override Provider -->
+        <section class="card">
+          <h2>新增 / 覆盖 OpenAI 兼容供应商</h2>
+          <form id="providerForm">
+            <div class="grid-2">
+              <div>
+                <label for="fId">供应商 ID（如 stepfun / deepseek / glm）</label>
+                <input id="fId" required placeholder="stepfun" />
+              </div>
+              <div>
+                <label for="fDisplayName">显示名称</label>
+                <input id="fDisplayName" placeholder="StepFun 阶跃星辰" />
+              </div>
+              <div>
+                <label for="fBaseUrl">Base URL（OpenAI 兼容）</label>
+                <input id="fBaseUrl" placeholder="https://api.stepfun.com/v1" />
+              </div>
+              <div>
+                <label for="fApiKey">API Key（编辑 ENV 供应商时留空则沿用环境变量）</label>
+                <input id="fApiKey" type="password" placeholder="sk-..." />
+              </div>
+            </div>
+            <div style="margin-top:10px;">
+              <label for="fModels">模型列表（逗号分隔）</label>
+              <input id="fModels" placeholder="step-2-mini, step-2-16k, step-1-8k" />
+            </div>
+            <div class="row" style="margin-top:12px;">
+              <button type="submit" class="primary">保存供应商</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </div>
+
+    <script type="module">
+      const statusBar = document.getElementById('statusBar');
+      const authCard = document.getElementById('authCard');
+      const mainContent = document.getElementById('mainContent');
+      const providerList = document.getElementById('providerList');
+      const selDefaultTrunk = document.getElementById('selDefaultTrunk');
+      const selDefaultBranch = document.getElementById('selDefaultBranch');
+      const defaultHint = document.getElementById('defaultHint');
+
+      let state = null;
+
+      function getToken() {
+        return sessionStorage.getItem('qf_admin_token') || '';
+      }
+
+      function showStatus(msg, isError = false) {
+        statusBar.textContent = msg;
+        statusBar.className = `status-bar show ${isError ? 'err' : 'ok'}`;
+      }
+
+      async function adminFetch(path, init = {}) {
+        const headers = { 'content-type': 'application/json', ...(init.headers || {}) };
+        const token = getToken();
+        if (token) headers.authorization = `Bearer ${token}`;
+        const res = await fetch(path, { ...init, headers });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(data.message || `HTTP ${res.status}`);
+          err.status = res.status;
+          err.code = data.error;
+          throw err;
+        }
+        return data;
+      }
+
+      function encodeKey(sel) {
+        return sel ? `${sel.providerId}::${sel.modelId}` : '';
+      }
+
+      function decodeKey(v) {
+        const idx = v.indexOf('::');
+        if (idx <= 0) return null;
+        return { providerId: v.slice(0, idx), modelId: v.slice(idx + 2) };
+      }
+
+      function render() {
+        if (!state) return;
+        const activeModels = [];
+        for (const p of state.providers) {
+          if (!p.enabled || !p.hasApiKey || !p.baseUrl) continue;
+          for (const m of p.models) {
+            activeModels.push({ providerId: p.id, modelId: m, label: `${m} (${p.displayName})` });
+          }
+        }
+
+        for (const select of [selDefaultTrunk, selDefaultBranch]) {
+          select.innerHTML = '';
+          if (activeModels.length === 0) {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = '暂无可用模型（当前处于本地演示模式）';
+            select.appendChild(opt);
+          } else {
+            for (const item of activeModels) {
+              const opt = document.createElement('option');
+              opt.value = encodeKey(item);
+              opt.textContent = item.label;
+              select.appendChild(opt);
+            }
+          }
+        }
+        if (state.defaultTrunk) selDefaultTrunk.value = encodeKey(state.defaultTrunk);
+        if (state.defaultBranch) selDefaultBranch.value = encodeKey(state.defaultBranch);
+        defaultHint.textContent = state.live
+          ? `当前生效：${state.defaultTrunk?.providerId}/${state.defaultTrunk?.modelId}`
+          : '未配置任何可用 API Key，画布将使用内置演示导师';
+
+        providerList.innerHTML = '';
+        if (state.providers.length === 0) {
+          providerList.innerHTML = '<div class="hint">未检测到任何环境变量供应商。请在下方新增，或在部署平台配置 STEPFUN_API_KEY / DEEPSEEK_API_KEY 等环境变量。</div>';
+          return;
+        }
+
+        for (const p of state.providers) {
+          const el = document.createElement('div');
+          el.className = 'provider-item';
+          el.innerHTML = `
+            <div class="provider-head">
+              <div class="row">
+                <strong>${p.displayName}</strong>
+                <span class="mono">(${p.id})</span>
+                <span class="badge ${p.source === 'env' ? 'env' : 'admin'}">${p.source === 'env' ? `ENV: ${p.envPrefix}_API_KEY` : '运行时新增'}</span>
+                <span class="badge ${p.enabled ? 'on' : 'off'}">${p.enabled ? '已启用' : '已停用'}</span>
+              </div>
+              <div class="row">
+                <button type="button" data-act="test">测试连通性</button>
+                <button type="button" data-act="toggle">${p.enabled ? '停用' : '启用'}</button>
+                <button type="button" data-act="edit">编辑</button>
+                ${p.source === 'admin' || p.hasAdminOverride ? `<button type="button" class="danger" data-act="delete">${p.source === 'admin' ? '删除' : '还原 ENV'}</button>` : ''}
+              </div>
+            </div>
+            <div class="mono" style="color:var(--muted);">
+              Base URL: ${p.baseUrl || '(未设置)'} &nbsp;|&nbsp; Key: ${p.apiKeyMasked || '(未设置)'}
+            </div>
+            <div class="mono" style="margin-top:4px;">
+              Models: ${p.models.length ? p.models.join(', ') : '(未配置模型)'}
+            </div>
+          `;
+
+          el.querySelector('[data-act="toggle"]').addEventListener('click', async () => {
+            try {
+              state = await adminFetch('/admin/api/providers', {
+                method: 'POST',
+                body: JSON.stringify({ id: p.id, enabled: !p.enabled }),
+              });
+              render();
+              showStatus(`已${p.enabled ? '停用' : '启用'} ${p.displayName}`);
+            } catch (e) {
+              showStatus(e.message, true);
+            }
+          });
+
+          el.querySelector('[data-act="edit"]').addEventListener('click', () => {
+            document.getElementById('fId').value = p.id;
+            document.getElementById('fDisplayName').value = p.displayName;
+            document.getElementById('fBaseUrl').value = p.baseUrl;
+            document.getElementById('fApiKey').value = '';
+            document.getElementById('fModels').value = p.models.join(', ');
+            document.getElementById('fId').focus();
+          });
+
+          el.querySelector('[data-act="test"]').addEventListener('click', async (ev) => {
+            const btn = ev.currentTarget;
+            btn.disabled = true;
+            btn.textContent = '测试中...';
+            try {
+              const res = await adminFetch('/admin/api/providers/test', {
+                method: 'POST',
+                body: JSON.stringify({ providerId: p.id, modelId: p.models[0] }),
+              });
+              if (res.ok) {
+                showStatus(`连通成功：${res.providerId}/${res.modelId} (${res.latencyMs}ms) -> "${res.reply}"`);
+              } else {
+                showStatus(`连通失败：${res.error}`, true);
+              }
+            } catch (e) {
+              showStatus(e.message, true);
+            } finally {
+              btn.disabled = false;
+              btn.textContent = '测试连通性';
+            }
+          });
+
+          const delBtn = el.querySelector('[data-act="delete"]');
+          if (delBtn) {
+            delBtn.addEventListener('click', async () => {
+              try {
+                state = await adminFetch(`/admin/api/providers/${encodeURIComponent(p.id)}`, {
+                  method: 'DELETE',
+                });
+                render();
+                showStatus(`已${p.source === 'admin' ? '删除' : '还原'} ${p.id}`);
+              } catch (e) {
+                showStatus(e.message, true);
+              }
+            });
+          }
+
+          providerList.appendChild(el);
+        }
+      }
+
+      async function loadState() {
+        try {
+          state = await adminFetch('/admin/api/providers');
+          authCard.style.display = 'none';
+          mainContent.style.display = 'block';
+          render();
+        } catch (e) {
+          if (e.status === 401) {
+            authCard.style.display = 'block';
+            mainContent.style.display = 'none';
+            showStatus(e.message, true);
+          } else {
+            showStatus(e.message, true);
+          }
+        }
+      }
+
+      document.getElementById('btnSaveToken').addEventListener('click', () => {
+        const val = document.getElementById('inputAdminToken').value.trim();
+        sessionStorage.setItem('qf_admin_token', val);
+        loadState();
+      });
+
+      document.getElementById('btnRefresh').addEventListener('click', loadState);
+
+      document.getElementById('btnSaveDefaults').addEventListener('click', async () => {
+        try {
+          state = await adminFetch('/admin/api/defaults', {
+            method: 'POST',
+            body: JSON.stringify({
+              defaultTrunk: decodeKey(selDefaultTrunk.value),
+              defaultBranch: decodeKey(selDefaultBranch.value),
+            }),
+          });
+          render();
+          showStatus('已保存默认对话模型，刷新画布即可生效。');
+        } catch (e) {
+          showStatus(e.message, true);
+        }
+      });
+
+      document.getElementById('providerForm').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        try {
+          const payload = {
+            id: document.getElementById('fId').value.trim(),
+            displayName: document.getElementById('fDisplayName').value.trim(),
+            baseUrl: document.getElementById('fBaseUrl').value.trim(),
+            models: document.getElementById('fModels').value.trim(),
+          };
+          const key = document.getElementById('fApiKey').value.trim();
+          if (key) payload.apiKey = key;
+          state = await adminFetch('/admin/api/providers', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+          document.getElementById('fApiKey').value = '';
+          render();
+          showStatus(`已保存供应商 ${payload.id}`);
+        } catch (e) {
+          showStatus(e.message, true);
+        }
+      });
+
+      loadState();
+    </script>
+  </body>
+</html>

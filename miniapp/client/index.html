@@ -44,6 +44,22 @@
             <span class="qf-sep">·</span>
             <span>小段 <b id="statBranchCount">0</b></span>
           </div>
+
+          <button
+            type="button"
+            class="qf-share-btn"
+            id="btnShareBoard"
+            title="保存并分享当前画布：分享码 = HMAC(账号 ID, 画布 ID)，同一份画布重复分享始终是同一个码"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.6" y1="10.6" x2="15.4" y2="6.4"></line>
+              <line x1="8.6" y1="13.4" x2="15.4" y2="17.6"></line>
+            </svg>
+            <span>分享</span>
+          </button>
         </div>
 
         <!-- Center Interaction Tool Switch -->
@@ -144,6 +160,12 @@
 
           <div class="qf-sidebar-section-label">我的画布</div>
           <ul class="qf-board-list" id="boardList" role="list"></ul>
+
+          <div class="qf-sidebar-section-label qf-case-section-label">
+            <span>我的案例</span>
+            <span class="qf-case-count" id="caseCount">0</span>
+          </div>
+          <ul class="qf-case-list" id="caseList" role="list"></ul>
 
           <div class="qf-sidebar-guide">
             <div class="qf-guide-title">操作速查</div>
@@ -301,6 +323,35 @@
             </form>
           </section>
         </main>
+      </div>
+
+      <!-- Save & Share Modal (唯一分享码 = HMAC(账号, 画布/任务)) -->
+      <div class="qf-modal-backdrop" id="shareModal" aria-hidden="true" hidden>
+        <section class="qf-modal-card qf-share-card" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+          <div class="qf-share-head">
+            <h2 id="shareModalTitle" class="qf-modal-title">保存并分享</h2>
+            <span class="qf-share-state" id="shareState">准备中…</span>
+          </div>
+          <p class="qf-share-hint">
+            分享码由「账号 + 任务 ID」经 HMAC-SHA256 派生，同一份画布反复保存分享始终是同一个码。
+          </p>
+          <div class="qf-share-code" id="shareCodeText" title="点击复制分享码">QF-••••-••••-••••</div>
+          <div class="qf-share-meta" id="shareMeta">尚未发布</div>
+          <div class="qf-share-tags" id="shareTags"></div>
+          <div class="qf-share-actions">
+            <button type="button" class="qf-secondary-btn" id="btnCopyShareCode">复制分享码</button>
+            <button type="button" class="qf-secondary-btn" id="btnCopyShareLink">复制链接</button>
+            <button type="button" class="qf-secondary-btn" id="btnCopyShareMarkdown">复制 Markdown</button>
+          </div>
+          <div class="qf-share-actions qf-share-actions-split">
+            <button type="button" class="qf-ghost-sm" id="btnOpenSharePage">打开案例页</button>
+            <button type="button" class="qf-ghost-sm" id="btnRepublishShare">刷新快照</button>
+            <button type="button" class="qf-ghost-sm qf-danger-text" id="btnUnshare">取消分享</button>
+          </div>
+          <div class="qf-modal-actions">
+            <button type="button" class="qf-primary-btn" id="btnCloseShare">完成</button>
+          </div>
+        </section>
       </div>
 
       <!-- Lightweight Inline Rename Modal -->

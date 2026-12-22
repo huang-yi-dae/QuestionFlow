@@ -59,6 +59,10 @@ const state = {
   spacePressed: false,
   /** @type {EventSource | null} */
   sse: null,
+  /** @type {any[]} 我的案例（已发布的分享） */
+  cases: [],
+  /** @type {any | null} 当前画布的分享结果 */
+  share: null,
   viewportSaveTimer: null,
   toastTimer: null,
 };
@@ -125,6 +129,21 @@ const els = {
   renameForm: /** @type {HTMLFormElement} */ (document.getElementById('renameForm')),
   renameInput: /** @type {HTMLInputElement} */ (document.getElementById('renameInput')),
   btnCancelRename: /** @type {HTMLButtonElement} */ (document.getElementById('btnCancelRename')),
+  btnShareBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnShareBoard')),
+  shareModal: /** @type {HTMLElement} */ (document.getElementById('shareModal')),
+  shareState: /** @type {HTMLElement} */ (document.getElementById('shareState')),
+  shareCodeText: /** @type {HTMLElement} */ (document.getElementById('shareCodeText')),
+  shareMeta: /** @type {HTMLElement} */ (document.getElementById('shareMeta')),
+  shareTags: /** @type {HTMLElement} */ (document.getElementById('shareTags')),
+  btnCopyShareCode: /** @type {HTMLButtonElement} */ (document.getElementById('btnCopyShareCode')),
+  btnCopyShareLink: /** @type {HTMLButtonElement} */ (document.getElementById('btnCopyShareLink')),
+  btnCopyShareMarkdown: /** @type {HTMLButtonElement} */ (document.getElementById('btnCopyShareMarkdown')),
+  btnOpenSharePage: /** @type {HTMLButtonElement} */ (document.getElementById('btnOpenSharePage')),
+  btnRepublishShare: /** @type {HTMLButtonElement} */ (document.getElementById('btnRepublishShare')),
+  btnUnshare: /** @type {HTMLButtonElement} */ (document.getElementById('btnUnshare')),
+  btnCloseShare: /** @type {HTMLButtonElement} */ (document.getElementById('btnCloseShare')),
+  caseList: /** @type {HTMLUListElement} */ (document.getElementById('caseList')),
+  caseCount: /** @type {HTMLElement} */ (document.getElementById('caseCount')),
 };
 
 /** @type {Map<string, HTMLElement>} */
@@ -901,6 +920,118 @@ function syncMergeUiAndComposer() {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Save & Share · Case Library (唯一分享码 = HMAC(账号, 任务 ID))              */
+/* -------------------------------------------------------------------------- */
+
+/** @param {string} text */
+async function copyToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Legacy fallback for non-secure contexts inside the Host webview
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
+function currentShareLink() {
+  const code = state.share?.share?.code;
+  if (!code) return '';
+  return `${location.origin}/s/${code}`;
+}
+
+function renderShareModal(result) {
+  const share = result.share;
+  state.share = result;
+  els.shareState.textContent = result.reused ? '已发布 · 快照已刷新' : '已发布';
+  els.shareCodeText.textContent = share.code;
+  els.shareMeta.textContent = `主线 ${share.stats.trunks} · 小段 ${share.stats.branches} · 考点 ${share.stats.keypoints} · 浏览 ${share.views} · 导入 ${share.imports} · 发布者 ${share.publisher.handle}`;
+  els.shareTags.innerHTML = (share.tags || [])
+    .map((t) => `<span class="qf-share-tag">${escapeHtml(t)}</span>`)
+    .join('');
+}
+
+async function publishShare() {
+  if (!state.board) return;
+  els.shareState.textContent = '保存中…';
+  try {
+    const res = await apiFetch(`/api/boards/${encodeURIComponent(state.board.id)}/share`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    renderShareModal(res);
+    showToast(`已保存并分享 · ${res.share.code}`);
+    void loadCases();
+  } catch (err) {
+    els.shareState.textContent = '分享失败';
+    showToast(err instanceof Error ? err.message : '分享失败');
+  }
+}
+
+async function loadCases() {
+  try {
+    const data = await apiFetch('/api/cases');
+    state.cases = data.cases || [];
+    renderCaseList();
+  } catch {
+    // Case library is a secondary surface: never block the canvas on it
+  }
+}
+
+function renderCaseList() {
+  els.caseCount.textContent = String(state.cases.length);
+  if (state.cases.length === 0) {
+    els.caseList.innerHTML =
+      '<li class="qf-case-empty">还没有案例。编辑好画布后点右上角「分享」，会按账号 + 画布哈希出一个唯一分享码。</li>';
+    return;
+  }
+  els.caseList.innerHTML = state.cases
+    .map(
+      (c) => `
+      <li class="qf-case-item" data-case-code="${escapeHtml(c.code)}">
+        <div class="qf-case-item-main">
+          <div class="qf-case-item-title">${escapeHtml(c.title || '未命名案例')}</div>
+          <div class="qf-case-item-meta">
+            <span class="qf-case-code">${escapeHtml(c.code)}</span>
+            <span>浏览 ${c.views} · 导入 ${c.imports}</span>
+          </div>
+        </div>
+        <button type="button" class="qf-case-open" data-open-case="${escapeHtml(c.code)}" title="在新窗口打开案例页">打开</button>
+      </li>
+    `,
+    )
+    .join('');
+}
+
+function openShareModal() {
+  if (!state.board) return;
+  els.shareModal.hidden = false;
+  els.shareModal.setAttribute('aria-hidden', 'false');
+  els.shareCodeText.textContent = 'QF-••••-••••-••••';
+  els.shareMeta.textContent = '正在保存并生成分享快照…';
+  els.shareTags.innerHTML = '';
+  void publishShare();
+}
+
+function closeShareModal() {
+  els.shareModal.hidden = true;
+  els.shareModal.setAttribute('aria-hidden', 'true');
+}
+
+/* -------------------------------------------------------------------------- */
 /* Core User Actions: Ask Trunk, Fork Branch, Lasso Merge, Board Switch       */
 /* -------------------------------------------------------------------------- */
 
@@ -1288,8 +1419,81 @@ function bindEvents() {
       state.boards = res.boards;
       els.boardTitleText.textContent = res.board.title;
       renderSidebarBoards();
+      if (state.share) void publishShare();
+      void loadCases();
     } catch (err) {
       showToast(err instanceof Error ? err.message : '重命名失败');
+    }
+  });
+
+  // Save & Share (保存并分享) — 分享码由账号 + 画布 ID 派生，重复分享幂等
+  const copyShareCode = async () => {
+    const code = state.share?.share?.code;
+    if (!code) return showToast('还没有生成分享码，请先保存分享');
+    const ok = await copyToClipboard(code);
+    showToast(ok ? `已复制分享码 ${code}` : '复制失败，请手动选中分享码');
+  };
+  const copyShareLink = async () => {
+    const link = currentShareLink();
+    if (!link) return showToast('还没有生成分享链接，请先保存分享');
+    const ok = await copyToClipboard(link);
+    showToast(ok ? '已复制案例链接' : '复制失败，请手动复制地址');
+  };
+  const copyShareMarkdown = async () => {
+    const share = state.share?.share;
+    const link = currentShareLink();
+    if (!share || !link) return showToast('还没有生成分享内容，请先保存分享');
+    const md = `**[案例] ${share.title}** — ${share.summary}\n\n分享码：\`${share.code}\` · ${link}`;
+    const ok = await copyToClipboard(md);
+    showToast(ok ? '已复制 Markdown 摘要' : '复制失败');
+  };
+
+  els.btnShareBoard.addEventListener('click', openShareModal);
+  els.btnCloseShare.addEventListener('click', closeShareModal);
+  els.shareModal.addEventListener('click', (e) => {
+    if (e.target === els.shareModal) closeShareModal();
+  });
+  els.shareCodeText.addEventListener('click', () => void copyShareCode());
+  els.btnCopyShareCode.addEventListener('click', () => void copyShareCode());
+  els.btnCopyShareLink.addEventListener('click', () => void copyShareLink());
+  els.btnCopyShareMarkdown.addEventListener('click', () => void copyShareMarkdown());
+  els.btnOpenSharePage.addEventListener('click', () => {
+    const link = currentShareLink();
+    if (!link) return showToast('还没有生成案例页，请先保存分享');
+    window.open(link, '_blank');
+  });
+  els.btnRepublishShare.addEventListener('click', () => void publishShare());
+  els.btnUnshare.addEventListener('click', async () => {
+    const code = state.share?.share?.code;
+    if (!code) return showToast('当前画布还没有分享');
+    try {
+      await apiFetch(`/api/shares/${encodeURIComponent(code)}`, { method: 'DELETE' });
+      state.share = null;
+      els.shareState.textContent = '已取消分享';
+      els.shareCodeText.textContent = 'QF-••••-••••-••••';
+      els.shareMeta.textContent = '该分享码已失效，重新分享仍会得到同一个码';
+      els.shareTags.innerHTML = '';
+      showToast('已取消分享');
+      void loadCases();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '取消分享失败');
+    }
+  });
+
+  els.caseList.addEventListener('click', (e) => {
+    if (!(e.target instanceof HTMLElement)) return;
+    const openBtn = e.target.closest('[data-open-case]');
+    const openCode = openBtn?.getAttribute('data-open-case');
+    if (openCode) {
+      window.open(`${location.origin}/s/${openCode}`, '_blank');
+      return;
+    }
+    const item = e.target.closest('[data-case-code]');
+    const code = item?.getAttribute('data-case-code');
+    if (!code) return;
+    const found = state.cases.find((c) => c.code === code);
+    if (found?.boardId && state.boards.some((b) => b.id === found.boardId)) {
+      void switchBoard(found.boardId);
     }
   });
 
@@ -1561,7 +1765,9 @@ function bindEvents() {
       state.spacePressed = true;
     }
     if (e.key === 'Escape') {
-      if (!els.renameModal.hidden) {
+      if (!els.shareModal.hidden) {
+        closeShareModal();
+      } else if (!els.renameModal.hidden) {
         closeRename();
       } else if (state.selectedBranchIds.size > 0) {
         state.selectedBranchIds.clear();
@@ -1825,6 +2031,7 @@ async function bootstrap() {
     if (state.board) {
       connectSse(state.board.id);
     }
+    void loadCases();
   } catch (err) {
     showToast(err instanceof Error ? err.message : '初始化画布失败', 5000);
   }
