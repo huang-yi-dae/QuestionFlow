@@ -43,6 +43,15 @@ export function describeAgentError(error) {
   const msg =
     error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error ?? '');
 
+  if (code === 'QUOTA_EXCEEDED') {
+    return msg || '免费体验额度已用完，请升级、接入 TokenDance 或配置自定义 API。';
+  }
+  if (code === 'AUTH_REQUIRED') {
+    return msg || '请先登录或注册账号后再发起对话。';
+  }
+  if (code === 'TOKENDANCE_TOP_UP' || code === 'TOKENDANCE_REAUTH' || code === 'TOKENDANCE_QUOTA') {
+    return msg || 'TokenDance 账户额度或密钥异常，请在模型接入设置中处理后重试。';
+  }
   if (/402|balance has run out|plan balance|额度已用完|余额不足/i.test(msg)) {
     return '当前账号或套餐模型额度已用完（402），可在顶部切换其他可用模型后重试。';
   }
@@ -78,12 +87,18 @@ export function describeAgentError(error) {
  * @param {{
  *   context: MiniAppContext,
  *   store: ReturnType<import('./store.mjs').createBoardStore>,
- *   broadcast: (boardId: string, event: any) => void
+ *   resolveStore?: (actorId?: string | null) => ReturnType<import('./store.mjs').createBoardStore>,
+ *   broadcast: (boardId: string, event: any, actorId?: string | null) => void
  * }} deps
  */
-export function createTurnRunner({ context, store, broadcast }) {
+export function createTurnRunner({ context, store, resolveStore, broadcast }) {
   /** @type {Map<string, any>} */
   const runs = new Map();
+
+  /** @param {string | null | undefined} actorId */
+  function getStore(actorId) {
+    return resolveStore ? resolveStore(actorId) : store;
+  }
 
   function trimRetainedRuns() {
     if (runs.size <= MAX_RETAINED_RUNS) return;
@@ -113,9 +128,12 @@ export function createTurnRunner({ context, store, broadcast }) {
     };
   }
 
-  async function listModels() {
+  /** @param {{ actorId?: string | null }} [opts] */
+  async function listModels(opts) {
     try {
-      const catalog = await context.agent.models();
+      const catalog = opts?.actorId
+        ? await /** @type {any} */ (context.agent.models)({ actorId: opts.actorId })
+        : await context.agent.models();
       return {
         ok: true,
         models: catalog.models || [],
@@ -146,21 +164,27 @@ export function createTurnRunner({ context, store, broadcast }) {
     let lastFlushMs = 0;
     let flushPromise = Promise.resolve();
 
+    const activeStore = getStore(rec.actorId);
     const flushPartialToDisk = async () => {
-      const board = await store.getBoard(rec.boardId);
+      const board = await activeStore.getBoard(rec.boardId);
       if (!board) return;
       const node = board.nodes.find((n) => n.id === rec.nodeId);
       if (!node) return;
       const currentText = streamedText || committedSegments.join('\n\n');
       node.answerRaw = currentText;
       node.keypoints = extractKeypointsFromText(currentText);
-      await store.saveBoard(board, { touchUpdated: false });
+      await activeStore.saveBoard(board, { touchUpdated: false });
     };
 
-    /** @param {MiniAppAgentRunEvent} event */
+    /** @param {any} event */
     const onEvent = (event) => {
       rec.updatedAtMs = Date.now();
       if (!event || typeof event !== 'object') return;
+
+      if (event.type === 'quota.updated') {
+        broadcast(rec.boardId, { type: 'quota.updated', quota: event.quota }, rec.actorId);
+        return;
+      }
 
       if (event.type === 'turn.started') {
         if (!rec.rootSessionId) {
@@ -169,7 +193,7 @@ export function createTurnRunner({ context, store, broadcast }) {
         rec.modelDispatched = event.model;
         // Persist session binding immediately so a crash/reclaim preserves session identity
         flushPromise = flushPromise.then(async () => {
-          const board = await store.getBoard(rec.boardId);
+          const board = await activeStore.getBoard(rec.boardId);
           if (!board) return;
           const node = board.nodes.find((n) => n.id === rec.nodeId);
           if (rec.kind === 'trunk' && !board.mainSessionId) {
@@ -180,27 +204,35 @@ export function createTurnRunner({ context, store, broadcast }) {
           if (node && event.model?.modelId) {
             node.modelUsed = event.model.modelId;
           }
-          await store.saveBoard(board, { touchUpdated: false });
+          await activeStore.saveBoard(board, { touchUpdated: false });
         }).catch(() => {});
 
-        broadcast(rec.boardId, {
-          type: 'run.started',
-          runId: rec.runId,
-          nodeId: rec.nodeId,
-          sessionId: rec.rootSessionId,
-          model: event.model,
-        });
+        broadcast(
+          rec.boardId,
+          {
+            type: 'run.started',
+            runId: rec.runId,
+            nodeId: rec.nodeId,
+            sessionId: rec.rootSessionId,
+            model: event.model,
+          },
+          rec.actorId,
+        );
         return;
       }
 
       if (event.type === 'text.delta') {
         streamedText += event.text;
-        broadcast(rec.boardId, {
-          type: 'node.delta',
-          runId: rec.runId,
-          nodeId: rec.nodeId,
-          delta: event.text,
-        });
+        broadcast(
+          rec.boardId,
+          {
+            type: 'node.delta',
+            runId: rec.runId,
+            nodeId: rec.nodeId,
+            delta: event.text,
+          },
+          rec.actorId,
+        );
         const now = Date.now();
         if (now - lastFlushMs >= 650) {
           lastFlushMs = now;
@@ -213,12 +245,16 @@ export function createTurnRunner({ context, store, broadcast }) {
         if (event.text) {
           committedSegments.push(event.text);
           if (!streamedText) {
-            broadcast(rec.boardId, {
-              type: 'node.delta',
-              runId: rec.runId,
-              nodeId: rec.nodeId,
-              delta: event.text,
-            });
+            broadcast(
+              rec.boardId,
+              {
+                type: 'node.delta',
+                runId: rec.runId,
+                nodeId: rec.nodeId,
+                delta: event.text,
+              },
+              rec.actorId,
+            );
           }
         }
         return;
@@ -235,23 +271,31 @@ export function createTurnRunner({ context, store, broadcast }) {
           reason: event.reason,
         };
         rec.pendingPermissions.set(event.requestId, permItem);
-        broadcast(rec.boardId, {
-          type: 'run.permission',
-          runId: rec.runId,
-          nodeId: rec.nodeId,
-          permission: permItem,
-        });
+        broadcast(
+          rec.boardId,
+          {
+            type: 'run.permission',
+            runId: rec.runId,
+            nodeId: rec.nodeId,
+            permission: permItem,
+          },
+          rec.actorId,
+        );
         return;
       }
 
       if (event.type === 'question.requested') {
-        broadcast(rec.boardId, {
-          type: 'run.question_preview',
-          runId: rec.runId,
-          nodeId: rec.nodeId,
-          requestId: event.requestId,
-          mode: event.mode,
-        });
+        broadcast(
+          rec.boardId,
+          {
+            type: 'run.question_preview',
+            runId: rec.runId,
+            nodeId: rec.nodeId,
+            requestId: event.requestId,
+            mode: event.mode,
+          },
+          rec.actorId,
+        );
       }
     };
 
@@ -265,7 +309,7 @@ export function createTurnRunner({ context, store, broadcast }) {
       rec.pendingQuestion = result.pendingQuestion ?? null;
 
       const finalText = (streamedText || result.text || committedSegments.join('\n\n') || '').trim();
-      const board = await store.getBoard(rec.boardId);
+      const board = await activeStore.getBoard(rec.boardId);
       if (board) {
         if (rec.kind === 'trunk' && rec.rootSessionId) {
           board.mainSessionId = rec.rootSessionId;
@@ -301,7 +345,7 @@ export function createTurnRunner({ context, store, broadcast }) {
           }
         }
         // Durable commit BEFORE broadcasting terminal settlement (security-and-state.md)
-        await store.saveBoard(board);
+        await activeStore.saveBoard(board);
       }
 
       rec.status = result.pendingQuestion ? 'waiting_question' : result.status;
@@ -313,7 +357,7 @@ export function createTurnRunner({ context, store, broadcast }) {
       const friendly = describeAgentError(error);
       const isCancelled = code === 'REQUEST_CANCELLED' || rec.controller.signal.aborted;
 
-      const board = await store.getBoard(rec.boardId);
+      const board = await activeStore.getBoard(rec.boardId);
       if (board) {
         // If session expired on Host, clear stale session handle so next retry starts fresh cleanly
         if (code === 'SESSION_NOT_FOUND') {
@@ -332,7 +376,7 @@ export function createTurnRunner({ context, store, broadcast }) {
           node.status = isCancelled ? (partial ? 'finished' : 'aborted') : 'error';
           node.errorText = isCancelled && partial ? null : friendly;
         }
-        await store.saveBoard(board);
+        await activeStore.saveBoard(board);
       }
 
       rec.status = isCancelled ? 'aborted' : 'error';
@@ -343,13 +387,17 @@ export function createTurnRunner({ context, store, broadcast }) {
       rec.phase = 'settled';
       rec.pendingPermissions.clear();
       rec.updatedAtMs = Date.now();
-      const board = await store.getBoard(rec.boardId);
+      const board = await activeStore.getBoard(rec.boardId);
       const node = board?.nodes.find((n) => n.id === rec.nodeId) ?? null;
-      broadcast(rec.boardId, {
-        type: 'run.settled',
-        run: publicRunSnapshot(rec),
-        node,
-      });
+      broadcast(
+        rec.boardId,
+        {
+          type: 'run.settled',
+          run: publicRunSnapshot(rec),
+          node,
+        },
+        rec.actorId,
+      );
     }
   }
 
@@ -361,17 +409,29 @@ export function createTurnRunner({ context, store, broadcast }) {
    *   nodeId: string,
    *   plan: ReturnType<import('./context-compiler.mjs').compileTurnPlan>,
    *   model?: MiniAppAgentModelSelection,
-   *   squashModel?: MiniAppAgentModelSelection
+   *   squashModel?: MiniAppAgentModelSelection,
+   *   actorId?: string | null,
+   *   attachments?: any[]
    * }} params
    */
-  function startNodeTurn({ boardId, nodeId, plan, model, squashModel }) {
+  function startNodeTurn({
+    boardId,
+    nodeId,
+    plan,
+    model,
+    squashModel,
+    actorId = null,
+    attachments = undefined,
+  }) {
     trimRetainedRuns();
     const runId = `run_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
     const controller = new AbortController();
+    const activeStore = getStore(actorId);
     const rec = {
       runId,
       boardId,
       nodeId,
+      actorId,
       kind: plan.kind,
       controller,
       busy: true,
@@ -386,30 +446,38 @@ export function createTurnRunner({ context, store, broadcast }) {
     };
     runs.set(runId, rec);
 
-    void (async () => {
+    rec.promise = (async () => {
       let squashedSummary = null;
       if (plan.squashPrepassPrompt && !controller.signal.aborted) {
-        broadcast(boardId, {
-          type: 'run.squashing',
-          runId,
-          nodeId,
-        });
+        broadcast(
+          boardId,
+          {
+            type: 'run.squashing',
+            runId,
+            nodeId,
+          },
+          actorId,
+        );
         try {
+          /** @type {any} */
+          const squashOpts = actorId
+            ? { signal: controller.signal, actorId, isInternalPrepass: true }
+            : { signal: controller.signal };
           const squashRes = await context.agent.run(
             {
               text: plan.squashPrepassPrompt,
               ...(squashModel || model ? { model: squashModel || model } : {}),
             },
-            { signal: controller.signal },
+            squashOpts,
           );
           if (squashRes.status === 'finished' && squashRes.text) {
             squashedSummary = squashRes.text.trim();
-            const board = await store.getBoard(boardId);
+            const board = await activeStore.getBoard(boardId);
             const node = board?.nodes.find((n) => n.id === nodeId);
             if (board && node) {
               node.mergedSummary = squashedSummary;
-              await store.saveBoard(board, { touchUpdated: false });
-              broadcast(boardId, { type: 'node.updated', node });
+              await activeStore.saveBoard(board, { touchUpdated: false });
+              broadcast(boardId, { type: 'node.updated', node }, actorId);
             }
           }
         } catch {
@@ -422,33 +490,46 @@ export function createTurnRunner({ context, store, broadcast }) {
         rec.busy = false;
         rec.phase = 'settled';
         rec.status = 'aborted';
-        const board = await store.getBoard(boardId);
+        const board = await activeStore.getBoard(boardId);
         const node = board?.nodes.find((n) => n.id === nodeId);
         if (board && node) {
           node.status = 'aborted';
           node.errorText = '已手动停止生成。';
-          await store.saveBoard(board);
+          await activeStore.saveBoard(board);
         }
-        broadcast(boardId, {
-          type: 'run.settled',
-          run: publicRunSnapshot(rec),
-          node,
-        });
+        broadcast(
+          boardId,
+          {
+            type: 'run.settled',
+            run: publicRunSnapshot(rec),
+            node,
+          },
+          actorId,
+        );
         return;
       }
 
       rec.phase = 'streaming';
       const promptText = plan.buildPrompt(squashedSummary);
-      await driveAgentCall(rec, (onEvent, signal) =>
-        context.agent.run(
+      await driveAgentCall(rec, (onEvent, signal) => {
+        /** @type {any} */
+        const runOpts = actorId
+          ? {
+              signal,
+              onEvent,
+              actorId,
+              ...(Array.isArray(attachments) && attachments.length > 0 ? { attachments } : {}),
+            }
+          : { signal, onEvent };
+        return context.agent.run(
           {
             text: promptText,
             ...(plan.reuseSessionId ? { sessionId: plan.reuseSessionId } : {}),
             ...(model ? { model } : {}),
           },
-          { signal, onEvent },
-        ),
-      );
+          runOpts,
+        );
+      });
     })();
 
     return publicRunSnapshot(rec);
@@ -458,10 +539,11 @@ export function createTurnRunner({ context, store, broadcast }) {
    * Reply to an in-flight `permission.requested` prompt.
    * @param {string} runId
    * @param {{ sessionId: string, requestId: string, decision: 'allowOnce' | 'deny' }} input
+   * @param {string | null} [actorId]
    */
-  async function replyPermission(runId, { sessionId, requestId, decision }) {
+  async function replyPermission(runId, { sessionId, requestId, decision }, actorId = null) {
     const rec = runs.get(runId);
-    if (!rec) {
+    if (!rec || (actorId && rec.actorId !== actorId)) {
       const err = new Error('Run not found');
       // @ts-ignore
       err.code = 'REQUEST_NOT_FOUND';
@@ -474,13 +556,17 @@ export function createTurnRunner({ context, store, broadcast }) {
       decision: normDecision,
     });
     rec.pendingPermissions.delete(requestId);
-    broadcast(rec.boardId, {
-      type: 'run.permission_resolved',
-      runId,
-      nodeId: rec.nodeId,
-      requestId,
-      decision: normDecision,
-    });
+    broadcast(
+      rec.boardId,
+      {
+        type: 'run.permission_resolved',
+        runId,
+        nodeId: rec.nodeId,
+        requestId,
+        decision: normDecision,
+      },
+      rec.actorId,
+    );
     return publicRunSnapshot(rec);
   }
 
@@ -488,10 +574,11 @@ export function createTurnRunner({ context, store, broadcast }) {
    * Submit questionnaire answers AFTER the paused `run` has settled (`agent-interaction.md`).
    * @param {string} runId
    * @param {{ answers: any[], model?: any }} input
+   * @param {string | null} [actorId]
    */
-  async function answerQuestion(runId, { answers, model }) {
+  async function answerQuestion(runId, { answers, model }, actorId = null) {
     const rec = runs.get(runId);
-    if (!rec || !rec.pendingQuestion || !rec.rootSessionId) {
+    if (!rec || (actorId && rec.actorId !== actorId) || !rec.pendingQuestion || !rec.rootSessionId) {
       const err = new Error('No pending questionnaire on this run');
       // @ts-ignore
       err.code = 'REQUEST_NOT_FOUND';
@@ -514,46 +601,69 @@ export function createTurnRunner({ context, store, broadcast }) {
     rec.status = 'running';
     rec.pendingQuestion = null;
 
-    const board = await store.getBoard(rec.boardId);
+    const activeStore = getStore(rec.actorId);
+    const board = await activeStore.getBoard(rec.boardId);
     const node = board?.nodes.find((n) => n.id === rec.nodeId);
     if (board && node) {
       node.status = 'streaming';
       node.pendingQuestion = null;
-      await store.saveBoard(board, { touchUpdated: false });
+      await activeStore.saveBoard(board, { touchUpdated: false });
     }
 
-    void driveAgentCall(rec, (onEvent, signal) =>
-      context.agent.answer(
+    void driveAgentCall(rec, (onEvent, signal) => {
+      /** @type {any} */
+      const ansOpts = rec.actorId ? { signal, onEvent, actorId: rec.actorId } : { signal, onEvent };
+      return context.agent.answer(
         {
           sessionId,
           requestId: question.requestId,
           answers,
           ...(chosenModel ? { model: chosenModel } : {}),
         },
-        { signal, onEvent },
-      ),
-    );
+        ansOpts,
+      );
+    });
 
     return publicRunSnapshot(rec);
   }
 
-  function cancelRun(runId) {
+  /** @param {string} runId @param {string | null} [actorId] */
+  function cancelRun(runId, actorId = null) {
     const rec = runs.get(runId);
-    if (!rec) return null;
+    if (!rec || (actorId && rec.actorId !== actorId)) return null;
     rec.controller.abort();
     return publicRunSnapshot(rec);
   }
 
-  function cancelNodeRuns(boardId, nodeId) {
+  /** @param {string} boardId @param {string} nodeId @param {string | null} [actorId] */
+  function cancelNodeRuns(boardId, nodeId, actorId = null) {
     for (const rec of runs.values()) {
-      if (rec.boardId === boardId && rec.nodeId === nodeId && rec.busy) {
+      if (
+        rec.boardId === boardId &&
+        rec.nodeId === nodeId &&
+        (!actorId || rec.actorId === actorId) &&
+        rec.busy
+      ) {
         rec.controller.abort();
       }
     }
   }
 
-  function getRunSnapshot(runId) {
-    return publicRunSnapshot(runs.get(runId));
+  /** @param {string} runId @param {string | null} [actorId] */
+  function getRunSnapshot(runId, actorId = null) {
+    const rec = runs.get(runId);
+    if (!rec || (actorId && rec.actorId !== actorId)) return null;
+    return publicRunSnapshot(rec);
+  }
+
+  /** @param {string} runId @param {string | null} [actorId] */
+  async function waitForRun(runId, actorId = null) {
+    const rec = runs.get(runId);
+    if (!rec || (actorId && rec.actorId !== actorId)) return null;
+    if (rec.promise) {
+      await rec.promise.catch(() => {});
+    }
+    return publicRunSnapshot(rec);
   }
 
   function disposeAll() {
@@ -572,6 +682,7 @@ export function createTurnRunner({ context, store, broadcast }) {
     cancelRun,
     cancelNodeRuns,
     getRunSnapshot,
+    waitForRun,
     disposeAll,
   };
 }

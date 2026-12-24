@@ -11,32 +11,17 @@
       <!-- Top Workspace Header -->
       <header class="qf-topbar" role="banner">
         <div class="qf-topbar-left">
-          <button
-            type="button"
-            class="qf-icon-btn"
-            id="btnToggleSidebar"
-            aria-label="展开或收起画布列表"
-            aria-expanded="true"
-            title="展开或收起画布列表"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
-              <line x1="9" y1="4" x2="9" y2="20"></line>
-            </svg>
-          </button>
-
           <div class="qf-brand">
             <span class="qf-brand-dot" aria-hidden="true"></span>
-            <h1 class="qf-board-title" id="boardTitleText" title="点击重命名画布">QuestionFlow</h1>
-            <button
-              type="button"
-              class="qf-ghost-sm"
-              id="btnRenameBoard"
-              aria-label="重命名当前画布"
-              title="重命名当前画布"
-            >
-              改名
-            </button>
+            <h1 class="qf-board-title" id="boardTitleText" tabindex="0" title="点击直接编辑画布名称">QuestionFlow</h1>
+            <input
+              type="text"
+              class="qf-board-title-input"
+              id="boardTitleInput"
+              maxlength="80"
+              aria-label="编辑画布名称"
+              hidden
+            />
           </div>
 
           <div class="qf-stats-pill" id="statsSummary" role="status" aria-live="polite">
@@ -67,67 +52,51 @@
           <div class="qf-segmented" role="group" aria-label="交互视图切换">
             <button type="button" class="qf-seg-btn is-active" id="viewCanvas" data-view-mode="canvas" aria-pressed="true" title="无限拓扑画布（方向二/三交互）">拓扑</button>
             <button type="button" class="qf-seg-btn" id="viewRadial" data-view-mode="radial" aria-pressed="false" title="知识星图（方向四交互：最新追问永远在最右侧，旧追问自动向左推移）">星图</button>
-            <button type="button" class="qf-seg-btn" id="viewColumns" data-view-mode="columns" aria-pressed="false" title="多栏目录（方向五交互：三栏级联扫读）">多栏</button>
           </div>
 
-          <div class="qf-segmented" role="group" aria-label="主线排布方向">
-            <button type="button" class="qf-seg-btn is-active" id="dirVertical" data-trunk-dir="vertical" aria-pressed="true" title="竖排主线：从上到下延伸">竖排</button>
-            <button type="button" class="qf-seg-btn" id="dirHorizontal" data-trunk-dir="horizontal" aria-pressed="false" title="横排主线：从左到右延伸">横排</button>
-          </div>
-
-          <div class="qf-segmented" role="group" aria-label="主题风格切换">
-            <button type="button" class="qf-seg-btn is-active" id="skinBlueprint" data-skin-choice="blueprint" aria-pressed="true" title="空间制图主题（方向二）">制图</button>
-            <button type="button" class="qf-seg-btn" id="skinMarker" data-skin-choice="marker" aria-pressed="false" title="硬边便利贴主题（方向三）">硬边</button>
-          </div>
-
-          <div class="qf-segmented" role="group" aria-label="指针模式切换">
-            <button
-              type="button"
-              class="qf-seg-btn is-active"
-              id="toolPan"
-              data-tool="pan"
-              aria-pressed="true"
-              title="默认模式：左键拖动平移画布与点击考点，按住鼠标右键拖动即可随时手绘套索画圈合并"
-            >
-              <span>平移/右套索</span>
-            </button>
-            <button
-              type="button"
-              class="qf-seg-btn qf-seg-lasso"
-              id="toolLasso"
-              data-tool="lasso"
-              aria-pressed="false"
-              title="触控板辅助模式：切换后用左键也可直接画圈套索"
-            >
-              <span>左键套索</span>
-            </button>
-          </div>
-
-          <div class="qf-zoom-controls" role="group" aria-label="缩放与定位">
-            <button type="button" class="qf-icon-btn-sm" id="btnZoomOut" aria-label="缩小画布" title="缩小">－</button>
-            <button type="button" class="qf-zoom-readout" id="btnZoomReset" aria-label="重置缩放为 100%" title="点击重置 100%">100%</button>
-            <button type="button" class="qf-icon-btn-sm" id="btnZoomIn" aria-label="放大画布" title="放大">＋</button>
-            <button type="button" class="qf-ghost-sm" id="btnFocusTrunk" title="将视角对齐回主线">
-              聚焦主线
-            </button>
-          </div>
+          <button type="button" class="qf-ghost-sm" id="btnFocusTrunk" title="将视角对齐回主线">
+            聚焦主线
+          </button>
         </div>
 
-        <!-- Right Host Model Selectors -->
+        <!-- Right Host Model Selector (Unified default for trunk & branch) -->
         <div class="qf-topbar-right">
-          <label class="qf-model-picker" title="负责主线深度讲解与自动划考点的模型（与宿主模型同步）">
-            <span class="qf-model-tag trunk">主线</span>
-            <select id="selectTrunkModel" aria-label="选择主线模型">
+          <label class="qf-model-picker" title="主线与旁路小段默认共用此模型（可在设置中单独指定小段模型）">
+            <span class="qf-model-tag trunk">模型</span>
+            <select id="selectTrunkModel" aria-label="选择对话模型">
               <option value="">跟随宿主默认模型</option>
             </select>
           </label>
 
-          <label class="qf-model-picker" title="负责右侧旁路小节点快速答疑与 Squash 浓缩的模型">
-            <span class="qf-model-tag branch">小段</span>
-            <select id="selectBranchModel" aria-label="选择旁路小节点追问模型">
-              <option value="">同主线模型</option>
-            </select>
-          </label>
+          <button
+            type="button"
+            class="qf-quota-pill"
+            id="btnModelHub"
+            hidden
+            title="查看免费额度、一键接入 TokenDance 或配置自定义 OpenAI 兼容 API"
+          >
+            免费 20/20 · 接入API
+          </button>
+
+          <button
+            type="button"
+            class="qf-secondary-btn qf-auth-btn"
+            id="btnOpenAuth"
+            hidden
+            title="登录或注册账号（新账号赠送 20 次默认模型免费对话）"
+          >
+            登录 / 注册
+          </button>
+
+          <button
+            type="button"
+            class="qf-ghost-sm qf-user-chip"
+            id="btnUserMenu"
+            hidden
+            title="点击退出当前登录账号"
+          >
+            退出
+          </button>
 
           <button
             type="button"
@@ -143,8 +112,15 @@
 
       <!-- Workspace Body -->
       <div class="qf-workspace">
-        <!-- Collapsible Board List Sidebar -->
-        <aside class="qf-sidebar" id="sidebar" aria-label="学习画布列表">
+        <!-- History Drawer Backdrop (dismisses sidebar drawer on outside click) -->
+        <div class="qf-sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+
+        <!-- Collapsible History Drawer Sidebar (collapsed by default to maximize canvas) -->
+        <aside class="qf-sidebar" id="sidebar" aria-label="历史消息与学习画布列表" hidden>
+          <div class="qf-sidebar-drawer-head">
+            <span class="qf-sidebar-drawer-title">历史消息与画布</span>
+            <button type="button" class="qf-ghost-sm" id="btnCloseSidebarDrawer" aria-label="收起历史侧栏">收起</button>
+          </div>
           <div class="qf-sidebar-actions">
             <button type="button" class="qf-primary-btn qf-full-btn" id="btnNewBoard">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
@@ -179,6 +155,39 @@
 
         <!-- Infinite Light Dot-Grid Canvas Viewport -->
         <main class="qf-viewport" id="viewport" tabindex="0" aria-label="分支对话画布视口">
+          <!-- Compact Left Floating Rail (shows 3 small icon buttons by default: New / History / Settings; hover expands labels & shortcuts) -->
+          <nav class="qf-quick-rail" id="quickRail" aria-label="快捷入口">
+            <button type="button" class="qf-rail-item" id="btnRailNew" title="新建对话 (Alt+N)" aria-label="新建对话">
+              <span class="qf-rail-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </span>
+              <span class="qf-rail-label">新建</span>
+              <kbd class="qf-rail-kbd">Alt+N</kbd>
+            </button>
+            <button type="button" class="qf-rail-item" id="btnRailHistory" title="历史消息 (Alt+H)" aria-label="历史消息">
+              <span class="qf-rail-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                </svg>
+              </span>
+              <span class="qf-rail-label">消息</span>
+              <kbd class="qf-rail-kbd">Alt+H</kbd>
+            </button>
+            <button type="button" class="qf-rail-item" id="btnRailSettings" title="主页设置 (Alt+,)" aria-label="主页设置">
+              <span class="qf-rail-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                </svg>
+              </span>
+              <span class="qf-rail-label">设置</span>
+              <kbd class="qf-rail-kbd">Alt+,</kbd>
+            </button>
+          </nav>
+
           <!-- Connection Status / Toast Banner -->
           <div class="qf-toast" id="toastBanner" role="status" aria-live="polite" hidden></div>
 
@@ -187,8 +196,7 @@
             <!-- Guide Header Pill anchored above Main Trunk Spine -->
             <div class="qf-spine-header" id="spineHeader">
               <span class="qf-spine-dot"></span>
-              <span>主线知识脊柱（纯净上下文）</span>
-              <span class="qf-corridor-hint">右侧为隔离追问分支区 · 按住鼠标右键画圈并回主线 →</span>
+              <span>主线</span>
             </div>
 
             <!-- SVG Edges Layer (Spine + Fork + Lasso Merge curves) -->
@@ -207,8 +215,8 @@
             <!-- Cards Container -->
             <div class="qf-nodes-layer" id="nodesLayer"></div>
 
-            <!-- Main Trunk Continuation Composer anchored at bottom of Spine -->
-            <section class="qf-trunk-composer" id="trunkComposer" aria-label="继续构建主线大节点">
+            <!-- Main Trunk Continuation Composer (hidden when board has nodes; shown only for brand-new blank board) -->
+            <section class="qf-trunk-composer" id="trunkComposer" aria-label="继续构建主线大节点" hidden>
               <div class="qf-composer-head">
                 <div class="qf-composer-badge" id="composerModeBadge">
                   <span class="qf-dot-indigo"></span>
@@ -227,15 +235,42 @@
               <div class="qf-composer-merge-preview" id="composerMergePreview" hidden></div>
 
               <form class="qf-composer-form" id="trunkForm">
+                <div class="qf-composer-attachments" id="trunkAttachmentsBar" hidden></div>
+                <input
+                  type="file"
+                  id="trunkFileInput"
+                  hidden
+                  multiple
+                  accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.docx,.pptx,.xlsx,.txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.css,.js,.mjs,.ts,.tsx,.py,.java,.go,.rs,.c,.cpp,.sql,.sh"
+                />
                 <textarea
                   id="trunkQuestionInput"
                   class="qf-textarea"
                   rows="2"
-                  placeholder="输入主线问题开始学习（例如：帮我讲讲什么是分布式 Raft 共识算法？）… 按 Enter 发送，Shift+Enter 换行"
+                  placeholder="输入主线问题开始学习（支持粘贴图片或拖拽上传 PDF/Word/PPT/Excel/代码）… 按 Enter 发送，Shift+Enter 换行"
                   aria-label="主线提问输入框"
                 ></textarea>
                 <div class="qf-composer-footer">
-                  <span class="qf-composer-tip" id="composerFooterTip">AI 回复将自动划出核心考点，点击考点即可派生旁路小节点</span>
+                  <div class="qf-composer-tools">
+                    <button
+                      type="button"
+                      class="qf-ghost-sm qf-composer-tool-btn"
+                      id="btnAttachFile"
+                      title="上传图片（PNG/JPG/GIF/WebP）或文档（PDF/DOCX/PPTX/XLSX/TXT/MD/代码），支持 StepFun 与 DeepSeek"
+                    >
+                      📎 附件
+                    </button>
+                    <button
+                      type="button"
+                      class="qf-ghost-sm qf-composer-tool-btn is-on"
+                      id="btnToggleIntelligentUi"
+                      aria-pressed="true"
+                      title="开启后，模型在适合对比、步骤演进、自测或算法可视化时会自动生成交互式 Intelligent UI"
+                    >
+                      ✦ 智能 UI：开
+                    </button>
+                    <span class="qf-composer-tip" id="composerFooterTip">自动划考点 · 按需生成交互演示</span>
+                  </div>
                   <button type="submit" class="qf-primary-btn" id="btnSendTrunk">
                     <span>构建主线节点</span>
                   </button>
@@ -354,16 +389,280 @@
         </section>
       </div>
 
-      <!-- Lightweight Inline Rename Modal -->
-      <div class="qf-modal-backdrop" id="renameModal" aria-labelledby="renameModalTitle" aria-hidden="true" hidden>
-        <form class="qf-modal-card" id="renameForm">
-          <h2 id="renameModalTitle" class="qf-modal-title">重命名学习画布</h2>
-          <input type="text" id="renameInput" class="qf-input" maxlength="80" aria-label="画布名称" required />
-          <div class="qf-modal-actions">
-            <button type="button" class="qf-secondary-btn" id="btnCancelRename">取消</button>
-            <button type="submit" class="qf-primary-btn">保存</button>
+      <!-- Homepage Settings Modal -->
+      <div class="qf-modal-backdrop" id="settingsModal" aria-hidden="true" hidden>
+        <section class="qf-modal-card qf-settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+          <div class="qf-modal-head">
+            <h2 id="settingsModalTitle" class="qf-modal-title">主页设置</h2>
+            <button type="button" class="qf-ghost-sm" id="btnCloseSettings" aria-label="关闭设置">关闭</button>
           </div>
-        </form>
+
+          <div class="qf-api-section">
+            <div class="qf-api-section-head">
+              <span class="qf-api-section-title">画布视图与主题</span>
+            </div>
+            <div class="qf-settings-row">
+              <span class="qf-settings-label">交互视图</span>
+              <div class="qf-segmented" role="group" aria-label="设置交互视图">
+                <button type="button" class="qf-seg-btn" id="settingsViewCanvas" data-set-view="canvas">拓扑</button>
+                <button type="button" class="qf-seg-btn" id="settingsViewRadial" data-set-view="radial">星图</button>
+                <button type="button" class="qf-seg-btn" id="settingsViewColumns" data-set-view="columns">多栏</button>
+              </div>
+            </div>
+            <div class="qf-settings-row">
+              <span class="qf-settings-label">主线方向</span>
+              <div class="qf-segmented" role="group" aria-label="设置主线方向">
+                <button type="button" class="qf-seg-btn" id="settingsDirVertical" data-set-dir="vertical">竖排</button>
+                <button type="button" class="qf-seg-btn" id="settingsDirHorizontal" data-set-dir="horizontal">横排</button>
+              </div>
+            </div>
+            <div class="qf-settings-row">
+              <span class="qf-settings-label">亮色皮肤</span>
+              <div class="qf-segmented" role="group" aria-label="设置主题皮肤">
+                <button type="button" class="qf-seg-btn" id="settingsSkinBlueprint" data-set-skin="blueprint">制图 Blueprint</button>
+                <button type="button" class="qf-seg-btn" id="settingsSkinMarker" data-set-skin="marker">硬边 Marker</button>
+              </div>
+            </div>
+            <div class="qf-settings-row">
+              <span class="qf-settings-label">Intelligent UI（交互组件与沙箱演示）</span>
+              <button type="button" class="qf-secondary-btn qf-iui-btn-sm" id="settingsIuiToggle" aria-pressed="true">已开启</button>
+            </div>
+          </div>
+
+          <div class="qf-api-section" id="settingsWebSection" hidden>
+            <div class="qf-api-section-head">
+              <span class="qf-api-section-title">模型与接入通道</span>
+              <button type="button" class="qf-ghost-sm qf-danger-text" id="btnSettingsLogout" hidden>退出登录</button>
+            </div>
+            <div class="qf-settings-model-list">
+              <button type="button" class="qf-settings-model-row" id="btnSettingsRowDefault">
+                <div class="qf-settings-model-main">
+                  <span class="qf-settings-model-name">默认模型</span>
+                  <span class="qf-settings-model-val" id="settingsDefaultModelVal">默认模型</span>
+                </div>
+                <span class="qf-settings-model-arrow" aria-hidden="true">›</span>
+              </button>
+              <button type="button" class="qf-settings-model-row" id="btnSettingsRowTokenDance">
+                <div class="qf-settings-model-main">
+                  <span class="qf-settings-model-name">TokenDance 通道</span>
+                  <span class="qf-settings-model-val" id="settingsTokenDanceVal">未接入 · 点击配置</span>
+                </div>
+                <span class="qf-settings-model-arrow" aria-hidden="true">›</span>
+              </button>
+              <button type="button" class="qf-settings-model-row" id="btnSettingsRowCustomApi">
+                <div class="qf-settings-model-main">
+                  <span class="qf-settings-model-name">自定义 API（OpenAI 兼容）</span>
+                  <span class="qf-settings-model-val" id="settingsCustomApiVal">未配置 · 点击添加</span>
+                </div>
+                <span class="qf-settings-model-arrow" aria-hidden="true">›</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="qf-settings-foot">
+            <span class="qf-api-hint">
+              快捷键：<code>Alt+N</code> 新建 · <code>Alt+H</code> 消息 · <code>Alt+,</code> 设置 · <code>Esc</code> 关闭
+            </span>
+            <button type="button" class="qf-ghost-sm" id="btnReplayOnboarding">重播新手引导</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Sandboxed Intelligent UI Widget Fullscreen Expand Modal -->
+      <div class="qf-modal-backdrop" id="widgetExpandModal" aria-hidden="true" hidden>
+        <section class="qf-modal-card qf-widget-expand-card" role="dialog" aria-modal="true" aria-labelledby="widgetExpandTitle">
+          <div class="qf-modal-head">
+            <h2 id="widgetExpandTitle" class="qf-modal-title">交互式可视化演示</h2>
+            <button type="button" class="qf-ghost-sm" id="btnCloseWidgetExpand">关闭</button>
+          </div>
+          <div class="qf-widget-expand-mount" id="widgetExpandMount"></div>
+        </section>
+      </div>
+
+      <!-- Web Mode: Lightweight Auth Modal (Login / Register) -->
+      <div class="qf-modal-backdrop" id="authModal" aria-hidden="true" hidden>
+        <section class="qf-modal-card qf-auth-card" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+          <div class="qf-modal-head">
+            <h2 id="authModalTitle" class="qf-modal-title">登录 QuestionFlow</h2>
+            <div class="qf-segmented" role="tablist" aria-label="登录或注册">
+              <button type="button" class="qf-seg-btn is-active" id="tabAuthLogin" role="tab" aria-selected="true">登录</button>
+              <button type="button" class="qf-seg-btn" id="tabAuthRegister" role="tab" aria-selected="false">注册 · 送20次</button>
+            </div>
+          </div>
+          <p class="qf-modal-sub">
+            新账号默认赠送 <b>20 次</b> 默认模型免费对话，并可随时通过 TokenDance 或自定义 API 接入自己的模型。
+          </p>
+          <form class="qf-auth-form" id="authForm">
+            <label class="qf-field">
+              <span class="qf-field-label">用户名或邮箱</span>
+              <input type="text" id="authUsernameInput" class="qf-input" autocomplete="username" placeholder="3～64 位用户名或邮箱" required />
+            </label>
+            <label class="qf-field">
+              <span class="qf-field-label">密码</span>
+              <input type="password" id="authPasswordInput" class="qf-input" autocomplete="current-password" placeholder="至少 6 位密码" required />
+            </label>
+            <div class="qf-form-error" id="authErrorText" role="alert" hidden></div>
+            <div class="qf-modal-actions">
+              <button type="button" class="qf-secondary-btn" id="btnCancelAuth">稍后再说</button>
+              <button type="submit" class="qf-primary-btn" id="btnSubmitAuth">登录</button>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      <!-- Web Mode: 20-Turn Free Quota Exhausted Modal -->
+      <div class="qf-modal-backdrop" id="quotaModal" aria-hidden="true" hidden>
+        <section class="qf-modal-card qf-quota-card" role="dialog" aria-modal="true" aria-labelledby="quotaModalTitle">
+          <div class="qf-modal-head">
+            <h2 id="quotaModalTitle" class="qf-modal-title">免费体验额度已用完（20 / 20）</h2>
+          </div>
+          <p class="qf-modal-sub" id="quotaModalDesc">
+            默认模型的 20 次免费对话已全部用完。你可以选择升级套餐，或通过 TokenDance 一键接入多模型继续对话。
+          </p>
+
+          <div class="qf-quota-choices">
+            <button type="button" class="qf-quota-choice" id="btnQuotaUpgrade">
+              <span class="qf-quota-choice-title">升级</span>
+              <span class="qf-quota-choice-desc">解锁更高额度与 Pro 能力</span>
+            </button>
+            <button type="button" class="qf-quota-choice is-primary" id="btnQuotaTokenDance">
+              <span class="qf-quota-choice-badge">推荐 · 一键接入</span>
+              <span class="qf-quota-choice-title">接入 TokenDance</span>
+              <span class="qf-quota-choice-desc">PKCE 授权直连，按量无上限</span>
+            </button>
+          </div>
+
+          <div class="qf-quota-upgrade-notice" id="quotaUpgradeNotice" role="status" hidden>
+            Pro 套餐即将开放，可先通过 TokenDance 或自定义 API 继续使用。
+          </div>
+
+          <div class="qf-quota-custom-wrap">
+            <button type="button" class="qf-quota-custom-link" id="btnQuotaCustomApi">
+              接入自定义 API
+            </button>
+          </div>
+
+          <div class="qf-modal-actions">
+            <button type="button" class="qf-ghost-sm" id="btnCloseQuota">稍后再说</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Web Mode: Model & API Access Hub Modal (Quota + TokenDance + Custom OpenAI APIs) -->
+      <div class="qf-modal-backdrop" id="apiConfigModal" aria-hidden="true" hidden>
+        <section class="qf-modal-card qf-api-hub-card" role="dialog" aria-modal="true" aria-labelledby="apiConfigModalTitle">
+          <div class="qf-modal-head">
+            <h2 id="apiConfigModalTitle" class="qf-modal-title">模型与 API 接入</h2>
+            <button type="button" class="qf-ghost-sm" id="btnCloseApiConfig" aria-label="关闭窗口">关闭</button>
+          </div>
+
+          <!-- 1. Default Free Quota -->
+          <div class="qf-api-section">
+            <div class="qf-api-section-head">
+              <span class="qf-api-section-title">默认模型免费额度</span>
+              <span class="qf-api-quota-text" id="apiQuotaProgressText">已用 0 / 20 次</span>
+            </div>
+            <div class="qf-quota-bar" aria-hidden="true">
+              <div class="qf-quota-bar-fill" id="apiQuotaBarFill" style="width: 0%"></div>
+            </div>
+            <div class="qf-api-section-foot">
+              <span class="qf-api-hint">使用自己的 TokenDance 或自定义 API 时不消耗免费额度。</span>
+              <button type="button" class="qf-ghost-sm" id="btnUseDefaultModel">切回默认模型</button>
+            </div>
+          </div>
+
+          <!-- 2. TokenDance Quick Connect -->
+          <div class="qf-api-section">
+            <div class="qf-api-section-head">
+              <span class="qf-api-section-title">TokenDance 快速接入</span>
+              <span class="qf-api-badge" id="tdStatusBadge">未接入</span>
+            </div>
+            <p class="qf-api-hint" id="tdStatusMeta">
+              通过 S256 PKCE 一键授权，密钥仅在服务端 AES-256-GCM 加密保存，不落浏览器本地存储。
+            </p>
+            <div class="qf-api-btn-row">
+              <button type="button" class="qf-primary-btn" id="btnStartTokenDance">一键接入 TokenDance</button>
+              <button type="button" class="qf-secondary-btn" id="btnRefreshTokenDance" hidden>刷新模型</button>
+              <button type="button" class="qf-ghost-sm qf-danger-text" id="btnDisconnectTokenDance" hidden>解绑</button>
+            </div>
+            <details class="qf-api-manual-details">
+              <summary>无法弹窗回调？手动粘贴 TokenDance API Key</summary>
+              <div class="qf-api-manual-row">
+                <input type="password" id="tdManualKeyInput" class="qf-input" placeholder="粘贴你的 TokenDance API Key" autocomplete="off" />
+                <button type="button" class="qf-secondary-btn" id="btnSaveTdManualKey">保存 Key</button>
+              </div>
+            </details>
+          </div>
+
+          <!-- 3. Custom OpenAI-Compatible APIs -->
+          <div class="qf-api-section">
+            <div class="qf-api-section-head">
+              <span class="qf-api-section-title">自定义 API（OpenAI 兼容）</span>
+              <span class="qf-api-hint">支持添加多组，顶栏主线/小段可自由切换</span>
+            </div>
+
+            <ul class="qf-custom-list" id="customProvidersList"></ul>
+
+            <form class="qf-custom-form" id="customProviderForm">
+              <input type="hidden" id="customProviderIdInput" value="" />
+              <div class="qf-custom-grid">
+                <label class="qf-field">
+                  <span class="qf-field-label">名称（可选）</span>
+                  <input type="text" id="customNameInput" class="qf-input" placeholder="如 DeepSeek / OpenRouter" maxlength="48" />
+                </label>
+                <label class="qf-field">
+                  <span class="qf-field-label">Base URL *</span>
+                  <input type="url" id="customBaseUrlInput" class="qf-input" placeholder="https://api.openai.com/v1" required />
+                </label>
+                <label class="qf-field">
+                  <span class="qf-field-label">API Key *</span>
+                  <input type="password" id="customApiKeyInput" class="qf-input" placeholder="sk-..." autocomplete="off" />
+                </label>
+                <label class="qf-field">
+                  <span class="qf-field-label">模型 ID（逗号分隔）*</span>
+                  <input type="text" id="customModelsInput" class="qf-input" placeholder="deepseek-chat, gpt-4o-mini" required />
+                </label>
+              </div>
+              <div class="qf-test-result" id="customTestResult" hidden></div>
+              <div class="qf-api-btn-row qf-api-btn-row-end">
+                <button type="button" class="qf-ghost-sm" id="btnResetCustomForm" hidden>取消编辑</button>
+                <button type="button" class="qf-secondary-btn" id="btnTestCustomProvider">测试连通</button>
+                <button type="submit" class="qf-primary-btn" id="btnSaveCustomProvider">保存自定义 API</button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </div>
+      <!-- Interactive First-Visit Onboarding Tour Overlay -->
+      <div class="qf-onboarding-overlay" id="onboardingOverlay" aria-hidden="true" hidden>
+        <div class="qf-onboarding-spotlight" id="onboardingSpotlight" aria-hidden="true"></div>
+        <section
+          class="qf-onboarding-card"
+          id="onboardingCard"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="onboardingTitle"
+        >
+          <div class="qf-onboarding-head">
+            <span class="qf-onboarding-step-badge" id="onboardingStepBadge">1 / 4</span>
+            <div class="qf-onboarding-dots" id="onboardingDots" aria-hidden="true"></div>
+            <button type="button" class="qf-ghost-sm" id="btnOnboardingSkip">跳过</button>
+          </div>
+          <div class="qf-onboarding-visual" id="onboardingVisual" aria-hidden="true"></div>
+          <h3 class="qf-onboarding-title" id="onboardingTitle">点亮考点，随时旁路追问</h3>
+          <p class="qf-onboarding-body" id="onboardingBody"></p>
+          <div class="qf-onboarding-actions">
+            <button type="button" class="qf-secondary-btn qf-iui-btn-sm" id="btnOnboardingPrev">上一步</button>
+            <button type="button" class="qf-primary-btn qf-iui-btn-sm" id="btnOnboardingNext">下一步</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Gmail-Style 10-Second Undo Snackbar (z-index above modals) -->
+      <div class="qf-undo-toast" id="undoToast" role="status" aria-live="polite" hidden>
+        <span class="qf-undo-toast-text" id="undoToastText">切换成功</span>
+        <button type="button" class="qf-undo-toast-btn" id="btnUndoToast">撤回</button>
+        <button type="button" class="qf-undo-toast-close" id="btnCloseUndoToast" aria-label="关闭提示">×</button>
       </div>
     </div>
 

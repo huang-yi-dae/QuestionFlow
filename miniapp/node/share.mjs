@@ -154,6 +154,13 @@ export function buildShareSnapshot(board, opts = {}) {
       mergeMode: n.mergeMode === 'raw' ? 'raw' : n.mergeMode === 'squash' ? 'squash' : null,
       mergedSummary: n.mergedSummary ? String(n.mergedSummary).slice(0, 4000) : null,
       question: String(n.question || ''),
+      attachments: Array.isArray(n.attachments)
+        ? n.attachments.slice(0, 4).map((a) => ({
+            name: String(a?.name || '附件').slice(0, 120),
+            kind: a?.kind === 'image' ? 'image' : a?.kind === 'document' ? 'document' : 'text',
+            sizeBytes: Number(a?.sizeBytes) || 0,
+          }))
+        : [],
       answerRaw: String(n.answerRaw || '').slice(0, 20000),
       keypoints: Array.isArray(n.keypoints) ? n.keypoints.map(String).slice(0, 40) : [],
       createdAtMs: Number(n.createdAtMs) || null,
@@ -217,10 +224,21 @@ function makeAccountId(accountId) {
 }
 
 /**
- * Share / case store backed by `context.dataDir`.
+ * Share / case store backed by `context.dataDir` (and optional external KV `storage`).
  * @param {string} dataDir
+ * @param {{
+ *   storage?: {
+ *     get: (k: string) => Promise<any>,
+ *     set: (k: string, v: any) => Promise<void>,
+ *     del: (k: string) => Promise<void>,
+ *     list: (prefix: string) => Promise<Array<{ key: string, value: any }>>,
+ *   } | null,
+ * }} [opts]
  */
-export function createShareStore(dataDir) {
+export function createShareStore(dataDir, opts = {}) {
+  const storage = opts.storage || null;
+  const SHARE_IDENTITY_KEY = 'shares/_identity';
+  const SHARE_DOC_PREFIX = 'shares/doc/';
   const sharesDir = join(dataDir, 'shares');
   const identityPath = join(dataDir, 'identity.json');
   /** @type {{ accountId: string, accountSecret: string, createdAtMs: number } | null} */
@@ -230,7 +248,17 @@ export function createShareStore(dataDir) {
   async function ensureInit() {
     if (initialized) return;
     await mkdir(sharesDir, { recursive: true });
-    if (existsSync(identityPath)) {
+    if (storage) {
+      const parsed = await storage.get(SHARE_IDENTITY_KEY);
+      if (parsed && typeof parsed.accountId === 'string' && typeof parsed.accountSecret === 'string') {
+        identity = {
+          accountId: parsed.accountId,
+          accountSecret: parsed.accountSecret,
+          createdAtMs: Number(parsed.createdAtMs) || Date.now(),
+        };
+      }
+    }
+    if (!identity && existsSync(identityPath)) {
       try {
         const parsed = JSON.parse(await readFile(identityPath, 'utf8'));
         if (parsed && typeof parsed.accountId === 'string' && typeof parsed.accountSecret === 'string') {
@@ -250,6 +278,9 @@ export function createShareStore(dataDir) {
         accountSecret: randomBytes(32).toString('hex'),
         createdAtMs: Date.now(),
       };
+      if (storage) {
+        await storage.set(SHARE_IDENTITY_KEY, identity);
+      }
       await writeTextAtomic(identityPath, JSON.stringify(identity, null, 2));
     }
     initialized = true;
@@ -269,6 +300,11 @@ export function createShareStore(dataDir) {
    */
   async function readShare(code) {
     assertShareCode(code);
+    if (storage) {
+      const parsed = await storage.get(`${SHARE_DOC_PREFIX}${code}`);
+      if (parsed && parsed.code === code) return parsed;
+      return null;
+    }
     try {
       const raw = await readFile(join(sharesDir, `${code}.json`), 'utf8');
       const parsed = JSON.parse(raw);
@@ -284,12 +320,26 @@ export function createShareStore(dataDir) {
    */
   async function writeShare(share) {
     assertShareCode(share.code);
+    if (storage) {
+      await storage.set(`${SHARE_DOC_PREFIX}${share.code}`, share);
+    }
     await writeTextAtomic(join(sharesDir, `${share.code}.json`), JSON.stringify(share, null, 2));
     return share;
   }
 
   async function readAllShares() {
     await ensureInit();
+    if (storage) {
+      const entries = await storage.list(SHARE_DOC_PREFIX);
+      const out = [];
+      for (const entry of entries) {
+        const parsed = entry?.value;
+        if (parsed && typeof parsed.code === 'string' && SHARE_CODE_RE.test(parsed.code)) {
+          out.push(parsed);
+        }
+      }
+      return out.sort((a, b) => (Number(b.updatedAtMs) || 0) - (Number(a.updatedAtMs) || 0));
+    }
     const files = await readdir(sharesDir);
     /** @type {any[]} */
     const out = [];
@@ -331,13 +381,15 @@ export function createShareStore(dataDir) {
 
   return {
     /**
+     * @param {{ ownerId?: string | null }} [opts]
      * @returns {Promise<{ accountId: string, handle: string, createdAtMs: number }>}
      */
-    async whoAmI() {
+    async whoAmI(opts = {}) {
       const me = await getIdentity();
+      const accountId = opts.ownerId || me.accountId;
       return {
-        accountId: me.accountId,
-        handle: me.accountId,
+        accountId,
+        handle: makeAccountId(accountId),
         createdAtMs: me.createdAtMs,
       };
     },
@@ -345,13 +397,14 @@ export function createShareStore(dataDir) {
     /**
      * 保存并分享：同一个 (账号, 任务) 永远返回同一个码，重复调用只刷新快照。
      * @param {any} board
-     * @param {{ nodeIds?: string[] | null }} [opts]
+     * @param {{ nodeIds?: string[] | null, ownerId?: string | null }} [opts]
      */
     async publish(board, opts = {}) {
       const me = await getIdentity();
+      const accountId = opts.ownerId || me.accountId;
       const nodeIds = Array.isArray(opts.nodeIds) && opts.nodeIds.length > 0 ? opts.nodeIds : null;
       const taskKey = buildTaskKey(board.id, nodeIds);
-      const code = deriveShareCode(me.accountSecret, me.accountId, taskKey);
+      const code = deriveShareCode(me.accountSecret, accountId, taskKey);
       const existing = await readShare(code);
       const nowMs = Date.now();
       const summary = summarizeBoard(board);
@@ -360,7 +413,7 @@ export function createShareStore(dataDir) {
       const share = {
         schemaVersion: 1,
         code,
-        accountId: me.accountId,
+        accountId,
         taskKey,
         boardId: board.id,
         scope: nodeIds ? 'selection' : 'board',
@@ -370,8 +423,8 @@ export function createShareStore(dataDir) {
         stats: summary.stats,
         cover: snapshot.cover,
         publisher: {
-          accountId: me.accountId,
-          handle: makeAccountId(me.accountId),
+          accountId,
+          handle: makeAccountId(accountId),
         },
         createdAtMs: Number(existing?.createdAtMs) || nowMs,
         updatedAtMs: nowMs,
@@ -386,18 +439,24 @@ export function createShareStore(dataDir) {
 
     /**
      * 我的案例（当前账号发布的全部案例）。
+     * @param {{ ownerId?: string | null }} [opts]
      */
-    async listMine() {
+    async listMine(opts = {}) {
       const me = await getIdentity();
+      const accountId = opts.ownerId || me.accountId;
       const all = await readAllShares();
-      return all.filter((s) => s.accountId === me.accountId).map(toSummary);
+      return all.filter((s) => s.accountId === accountId).map(toSummary);
     },
 
     /**
-     * 案例广场（本机已发布案例，含自己的）。
+     * 案例广场（本机已发布案例，或按 ownerId 过滤）。
+     * @param {{ ownerId?: string | null }} [opts]
      */
-    async listCases() {
+    async listCases(opts = {}) {
       const all = await readAllShares();
+      if (opts.ownerId) {
+        return all.filter((s) => s.accountId === opts.ownerId).map(toSummary);
+      }
       return all.map(toSummary);
     },
 
@@ -430,16 +489,21 @@ export function createShareStore(dataDir) {
     /**
      * 取消分享（只允许撤销当前账号自己的案例）。
      * @param {string} code
+     * @param {{ ownerId?: string | null }} [opts]
      */
-    async unpublish(code) {
+    async unpublish(code, opts = {}) {
       const me = await getIdentity();
+      const accountId = opts.ownerId || me.accountId;
       const share = await readShare(code);
       if (!share) return false;
-      if (share.accountId !== me.accountId) {
+      if (share.accountId !== accountId) {
         const err = new Error('Cannot unpublish a case published by another account');
         // @ts-ignore
         err.code = 'PERMISSION_DENIED';
         throw err;
+      }
+      if (storage) {
+        await storage.del(`${SHARE_DOC_PREFIX}${code}`);
       }
       await rm(join(sharesDir, `${code}.json`), { force: true });
       return true;

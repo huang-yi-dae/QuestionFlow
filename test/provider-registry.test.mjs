@@ -150,6 +150,80 @@ test('startWebServer serves /healthz, /api/models, and protects /admin/api/* wit
     assert.equal(adminPageRes.status, 200);
     const adminHtml = await adminPageRes.text();
     assert.ok(adminHtml.includes('QuestionFlow · 模型与后台管理'));
+    assert.ok(adminHtml.includes('btnFetchModels'));
+    assert.ok(!adminHtml.includes('selDefaultBranch'));
+    assert.ok(!adminHtml.includes('id="defaultHint"'));
+  } finally {
+    await running.dispose();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('admin API supports auto-fetching OpenAI-compatible /models and optional Vercel env sync', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'qf-admin-sync-'));
+  /** @type {Array<{ url: string, body?: any }>} */
+  const vercelPosts = [];
+  const mockFetch = async (url, init) => {
+    const u = String(url);
+    if (u === 'https://api.example.com/v1/models') {
+      return new Response(
+        JSON.stringify({ data: [{ id: 'model-alpha' }, { id: 'model-beta' }] }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    if (u.startsWith('https://api.vercel.com/v10/projects/prj_123/env')) {
+      vercelPosts.push({ url: u, body: JSON.parse(String(init?.body || '{}')) });
+      return new Response(JSON.stringify({ created: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response('not mocked', { status: 404 });
+  };
+
+  const running = await startWebServer({
+    host: '127.0.0.1',
+    port: 0,
+    dataDir: dir,
+    loadEnvFiles: false,
+    fetchImpl: /** @type {any} */ (mockFetch),
+    env: {
+      ADMIN_TOKEN: 'adm-tok',
+      VERCEL_TOKEN: 'vrc-secret-token',
+      VERCEL_PROJECT_ID: 'prj_123',
+    },
+  });
+
+  try {
+    const base = `http://127.0.0.1:${running.port}`;
+    const headers = {
+      'content-type': 'application/json',
+      authorization: 'Bearer adm-tok',
+    };
+
+    const fetched = await fetch(`${base}/admin/api/providers/models`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ baseUrl: 'https://api.example.com/v1', apiKey: 'sk-test-123' }),
+    }).then((r) => r.json());
+    assert.equal(fetched.ok, true);
+    assert.deepEqual(fetched.models, ['model-alpha', 'model-beta']);
+
+    const saved = await fetch(`${base}/admin/api/providers`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        id: 'myvendor',
+        displayName: 'My Vendor',
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'sk-test-123',
+        models: 'model-alpha, model-beta',
+        syncVercel: true,
+      }),
+    }).then((r) => r.json());
+    assert.equal(saved.vercelSync?.synced, true);
+    assert.ok(vercelPosts.some((p) => p.body.key === 'MYVENDOR_API_KEY' && p.body.type === 'encrypted'));
+    assert.ok(vercelPosts.some((p) => p.body.key === 'MYVENDOR_MODELS' && p.body.value === 'model-alpha,model-beta'));
   } finally {
     await running.dispose();
     await rm(dir, { recursive: true, force: true });

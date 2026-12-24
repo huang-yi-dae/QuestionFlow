@@ -188,17 +188,28 @@ test('web gateway: case page, static assets and import work through the reverse 
   });
   const base = `http://127.0.0.1:${running.port}`;
   try {
-    const boot = await fetch(`${base}/api/bootstrap`).then((r) => r.json());
+    // Register a lightweight Web account to obtain session cookie for mutating board/share APIs
+    const regRes = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'share_tester', password: 'password123' }),
+    });
+    assert.equal(regRes.status, 201);
+    const cookie = (regRes.headers.get('set-cookie') || '').split(';')[0];
+    assert.ok(cookie.startsWith('qf_session='));
+
+    const boot = await fetch(`${base}/api/bootstrap`, { headers: { cookie } }).then((r) => r.json());
     const boardId = boot.activeBoard.id;
 
-    const shareRes = await fetch(`${base}/api/boards/${boardId}/share`, { method: 'POST' }).then((r) =>
-      r.json(),
-    );
+    const shareRes = await fetch(`${base}/api/boards/${boardId}/share`, {
+      method: 'POST',
+      headers: { cookie },
+    }).then((r) => r.json());
     const code = shareRes.share.code;
     assert.match(code, SHARE_CODE_RE);
     assert.equal(shareRes.url, `/s/${code}`);
 
-    // 网关文档承诺的 /share/:code 与规范路径 /s/:code 都必须返回同一个阅读页
+    // 网关文档承诺的 /share/:code 与规范路径 /s/:code 公开可读（无需登录 Cookie）
     for (const path of [`/s/${code}`, `/share/${code}`]) {
       const res = await fetch(`${base}${path}`);
       assert.equal(res.status, 200, `${path} must be served through the gateway`);
@@ -214,13 +225,19 @@ test('web gateway: case page, static assets and import work through the reverse 
     assert.equal(detail.case.views, 1);
     assert.ok(!JSON.stringify(detail.snapshot).includes('SessionId'));
 
-    const imported = await fetch(`${base}/api/cases/${code}/import`, { method: 'POST' });
+    const imported = await fetch(`${base}/api/cases/${code}/import`, {
+      method: 'POST',
+      headers: { cookie },
+    });
     assert.equal(imported.status, 201);
     const payload = await imported.json();
     assert.ok(payload.board.title.startsWith('案例 · '));
 
     // 同一 dataDir 下 MiniApp 核心与 Web 网关共享案例库：取消分享后两条路径一起失效
-    assert.equal((await fetch(`${base}/api/shares/${code}`, { method: 'DELETE' })).status, 200);
+    assert.equal(
+      (await fetch(`${base}/api/shares/${code}`, { method: 'DELETE', headers: { cookie } })).status,
+      200,
+    );
     assert.equal((await fetch(`${base}/share/${code}`)).status, 200, 'shell still serves, data is gone');
     assert.equal((await fetch(`${base}/api/cases/${code}`)).status, 404);
   } finally {

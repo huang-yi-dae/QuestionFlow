@@ -1,4 +1,32 @@
-# 次文档：前端交互与动效规范
+---
+module: interaction-and-motion
+parent: ../../design.md
+status: verified
+viewport:
+  zoom_min: 0.2
+  zoom_max: 2.5
+  zoom_anchor: "pointer"
+  pan_transition: "smooth-directed"
+lasso:
+  default_trigger: "right-drag"
+  alt_mode_trigger: "left-drag (when tool=lasso)"
+  quick_toggle_card: "right-click on branch card"
+  render_space: "screen-space 1:1 (#lassoOverlay)"
+merge_modes:
+  default: "squash"
+  available: ["squash", "raw"]
+  fallback: "squash failure degrades to structured raw merge"
+streaming_and_timings:
+  sse_endpoint: "/api/events?boardId=..."
+  draft_flush_interval_ms: 650
+  viewport_save_mode: "debounced"
+  card_border_transition_ms: 150
+  toast_auto_hide_ms: 2800
+accessibility:
+  reduced_motion: "disable/shorten non-essential transitions under prefers-reduced-motion: reduce"
+---
+
+# 专项模块：前端交互与动效规范
 
 > 所属主文档：[`design.md`](../../design.md) · 对应代码映射：[`docs/knowledge/code-to-ui-map.md`](../knowledge/code-to-ui-map.md)
 
@@ -28,15 +56,19 @@
 
 ## 3. 流式输出与渲染节奏
 
-1. **SSE 事件通道**：前端连接 `/api/events?boardId=...`，监听 `node.created`、`run.started`、`run.squashing`、`node.delta`、`node.updated`、`run.settled`、`board.synced`。
+1. **SSE 事件通道**：前端连接 `/api/events?boardId=...`，监听 `node.created`、`run.started`、`run.squashing`、`node.delta`、`node.updated`、`run.settled`、`board.synced`、`quota.updated`（Web 端免费额度实时扣减刷新）。
 2. **增量局部更新**：收到 `node.delta` 时，仅通过 `patchSingleCardAnswer(node)` 局部更新对应卡片正文，避免整棵 DOM 树重绘导致闪烁或丢失选区。
-3. **防抖落盘**：后端流式接收每 ~650ms 落盘一次草稿；前端视口平移/缩放通过 `scheduleViewportSave` 防抖写入，避免高频 PATCH。
-4. **流式 `<kp>` 解析**：`kp-parser.mjs` 保证即使模型把 `<kp>` 标签拆成多个 chunk 到达，也不会闪现原始标签源码。
+3. **防抖落盘**：后端流式接收每 `~650ms` 落盘一次草稿；前端视口平移/缩放通过 `scheduleViewportSave` 防抖写入，避免高频 PATCH。
+4. **流式 `<kp>` 与 Intelligent UI 解析**：`kp-parser.mjs` + `intelligent-ui.mjs` 保证 `<kp>` 标签与 `qf-ui` / `qf-widget` 围栏在流式任意分片下绝不闪现原始源码；沙箱 `iframe` 使用 `sandbox="allow-scripts"`（无同源权限）并通过 `postMessage` 回传高度与 `qfBridge.askBranch` 派生追问。
+5. **左侧极简快捷轨与全局快捷键**：`#quickRail` 默认收缩为 `36px` 小按钮，悬停/聚焦展开「新建（`Alt+N`）」「历史消息（`Alt+H`）」「设置（`Alt+,`）」，历史侧栏抽屉支持点外部与 `Esc` 收起。
+6. **附件上传交互**：主线提问框支持按钮选文件、拖拽放入、`Ctrl+V` 粘贴图片，发送前展示缩略图/文档胶囊并支持单项移除。
+7. **首次访问新手引导动画（`#onboardingOverlay`）**：首次进入 `/board` 后延迟 `~450ms` 自动触发 4 步聚光灯引导（1. 点击考点/右侧「追问」派生旁路 → 2. 右键画圈套索并回主线 → 3. 左侧三图标快捷轨 → 4. 底部「发送」推进主线与模型切换），每步附轻量循环 SVG 微动效与平滑滑移聚光灯框，支持 `Esc` / 「跳过」，完成后记录至 `localStorage`（`qf_onboarding_v1_done`），并可在主页设置 `#settingsModal` 点击「重播新手引导」随时回看；在 `prefers-reduced-motion: reduce` 下自动关闭过渡与循环关键帧。
 
 ---
 
 ## 4. 动效与反馈原则
 
-- **克制、指向性强**：聚焦主线/定位新派生节点时使用平滑视口平移（`panToWorldBox` / `ensureWorldBoxVisible`），不做浮夸弹性动画。
+- **克制、指向性强**：聚焦主线/定位新派生节点时使用平滑视口平移（`panToWorldBox` / `ensureWorldBoxVisible`），不做浮夸弹性动画；卡片边框与阴影过渡限制在 `150ms ease`。
+- **尊重无障碍偏好**：在 `@media (prefers-reduced-motion: reduce)` 下关闭或极大缩短非必要过渡动画。
 - **状态可见**：生成中卡片显示流式状态与停止按钮；Squash 阶段明确提示正在提炼；出错/中止节点提供一键重试，不丢失已生成的部分文本。
-- **Toast 轻量提示**：分享复制、模型切换、错误反馈通过 `#toastBanner` 展示（默认 2800ms 自动收起）。
+- **Toast 轻量提示**：分享复制、模型切换、错误反馈通过 `#toastBanner` 展示（默认 `2800ms` 自动收起）。

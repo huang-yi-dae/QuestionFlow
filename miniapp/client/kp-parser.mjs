@@ -6,7 +6,14 @@
  * Pure ES module (zero DOM requirement) so it runs identically in Browser and `node:test`.
  */
 
+import {
+  renderDeclarativeUiBlock,
+  renderSandboxedWidgetBlock,
+  renderStreamingUiSkeleton,
+} from './intelligent-ui.mjs';
+
 const PARTIAL_TAG_TAIL_RE = /<(?:\/(?:k(?:p)?)?|k(?:p)?)?$/i;
+const PARTIAL_IUI_FENCE_TAIL_RE = /(?:^|\n)```(?:q(?:f(?:-(?:u(?:i)?|w(?:i(?:d(?:g(?:e(?:t)?)?)?)?)?)?)?)?)$/i;
 
 /**
  * Escape raw text to prevent XSS.
@@ -46,6 +53,9 @@ export function normalizeStreamingKpText(rawText, isStreaming = false) {
 
   // 1. Hold back partial tag suffix like `<`, `<k`, `<kp`, `</`, `</k`, `</kp`
   text = text.replace(PARTIAL_TAG_TAIL_RE, '');
+
+  // 1b. Hold back partial opening fence like ```qf-u or ```qf-wid at the very end of the stream
+  text = text.replace(PARTIAL_IUI_FENCE_TAIL_RE, (m) => (m.startsWith('\n') ? '\n' : ''));
 
   // 2. If there's an unclosed `<kp>` near the very end of the stream (outside a newline),
   //    temporarily close it so the live highlight grows smoothly character-by-character.
@@ -156,15 +166,22 @@ export function renderAnswerHtml(rawText, opts = {}) {
       closeList();
       if (!inCodeBlock) {
         inCodeBlock = true;
-        codeLang = fenceMatch[1] || '';
+        codeLang = (fenceMatch[1] || '').toLowerCase();
         codeLines = [];
       } else {
-        const langBadge = codeLang
-          ? `<div class="qf-code-lang">${escapeHtml(codeLang)}</div>`
-          : '';
-        html.push(
-          `<div class="qf-code-block">${langBadge}<pre><code>${escapeHtml(codeLines.join('\n'))}</code></pre></div>`,
-        );
+        const blockRaw = codeLines.join('\n');
+        if (codeLang === 'qf-ui') {
+          html.push(renderDeclarativeUiBlock(blockRaw, { interactive: opts.interactive }));
+        } else if (codeLang === 'qf-widget') {
+          html.push(renderSandboxedWidgetBlock(blockRaw, { interactive: opts.interactive }));
+        } else {
+          const langBadge = codeLang
+            ? `<div class="qf-code-lang">${escapeHtml(codeLang)}</div>`
+            : '';
+          html.push(
+            `<div class="qf-code-block">${langBadge}<pre><code>${escapeHtml(blockRaw)}</code></pre></div>`,
+          );
+        }
         inCodeBlock = false;
         codeLang = '';
         codeLines = [];
@@ -235,10 +252,14 @@ export function renderAnswerHtml(rawText, opts = {}) {
   closeList();
   // Unclosed code fence while streaming
   if (inCodeBlock) {
-    const langBadge = codeLang ? `<div class="qf-code-lang">${escapeHtml(codeLang)}</div>` : '';
-    html.push(
-      `<div class="qf-code-block">${langBadge}<pre><code>${escapeHtml(codeLines.join('\n'))}</code></pre></div>`,
-    );
+    if (codeLang === 'qf-ui' || codeLang === 'qf-widget') {
+      html.push(renderStreamingUiSkeleton(codeLang));
+    } else {
+      const langBadge = codeLang ? `<div class="qf-code-lang">${escapeHtml(codeLang)}</div>` : '';
+      html.push(
+        `<div class="qf-code-block">${langBadge}<pre><code>${escapeHtml(codeLines.join('\n'))}</code></pre></div>`,
+      );
+    }
   }
 
   return html.join('\n');

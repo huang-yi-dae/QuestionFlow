@@ -1,177 +1,63 @@
 // @ts-check
 /**
- * Deployable Multi-Provider Web Server & Admin Console for QuestionFlow.
+ * Deployable Multi-Provider Web Server, Lightweight Auth, 20-Turn Free Quota,
+ * TokenDance S256 PKCE OAuth, Custom API (BYOK) & Admin Console for QuestionFlow.
  *
- * - Auto-discovers `<PREFIX>_API_KEY` providers (StepFun, DeepSeek, GLM, OpenAI, etc.)
+ * - Auto-discovers `<PREFIX>_API_KEY` site providers (StepFun, DeepSeek, GLM, OpenAI, etc.)
  *   from `.env` / process.env, defaulting to StepFun when configured.
- * - Keeps `miniapp/node/server.mjs` 100% untouched for MiniMax Code Mini App compatibility.
+ * - Keeps `miniapp/node/server.mjs` 100% compatible with MiniMax Code Mini App Host.
  * - Exposes:
- *     - `/board`, `/`, `/share/:code`, `/api/*`  -> proxied to QuestionFlow core (with SSE support)
- *     - `/admin`, `/admin/api/*`                 -> Provider & Default Model Management Console
+ *     - `/api/runtime`, `/api/account/status`    -> Web mode capability, auth, quota & provider summary
+ *     - `/api/auth/register|login|logout`        -> Zero-dependency scrypt + HttpOnly cookie auth
+ *     - `/auth/tokendance/start|callback`        -> TokenDance S256 PKCE OAuth flow
+ *     - `/api/user/providers*`                   -> User TokenDance & multi custom OpenAI-compatible APIs
+ *     - `/board`, `/`, `/s/:code`, `/share/:code`, `/api/*` -> Proxied to QuestionFlow core (with SSE)
+ *     - `/admin`, `/admin/api/*`                 -> Site Provider & Default Model Management Console
  *     - `/healthz`                               -> Health check for Docker / Render / HF Spaces
  */
 
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { createServer, request as httpRequest } from 'node:http';
-import { createServer as createNetServer } from 'node:net';
+import { Agent as HttpAgent, createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { start as startMiniApp } from '../miniapp/node/server.mjs';
+import { createNeonKvStore, resolveDatabaseUrl } from './neon-kv.mjs';
+import { buildProviderUserMessageContent } from './provider-attachments.mjs';
 import {
   createProviderRegistry,
+  fetchOpenAiCompatibleModels,
   loadDotEnvFile,
   streamOpenAiCompatible,
+  syncProviderToVercelEnv,
+  testOpenAiCompatibleEndpoint,
 } from './provider-registry.mjs';
+import { createTokenDanceOAuth } from './tokendance-oauth.mjs';
+import {
+  createUserStore,
+  parseCookies,
+  serializeCookie,
+  validateCustomBaseUrl,
+} from './user-store.mjs';
+import {
+  buildDemoReply,
+  checkAdminAuth,
+  findFreePort,
+  readJsonBody,
+  readRawBody,
+  renderOAuthCallbackHtml,
+  sendJson,
+} from './web-http-helpers.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = resolve(__dirname, '..');
 
-/**
- * Find an available ephemeral loopback port for the internal QuestionFlow server.
- * @returns {Promise<number>}
- */
-function findFreePort() {
-  return new Promise((resolvePort, reject) => {
-    const srv = createNetServer();
-    srv.unref();
-    srv.on('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const addr = srv.address();
-      const port = typeof addr === 'object' && addr ? addr.port : 0;
-      srv.close(() => resolvePort(port));
-    });
-  });
-}
-
-function buildDemoReply(promptText) {
-  if (promptText.includes('浓缩提炼为 3～5 条高信息密度的「已澄清认知要点」')) {
-    return [
-      '- **栈帧生命周期**：每次未返回的子调用压入独立栈帧，返回时按 LIFO O(1) 释放。',
-      '- **数值终止边界**：浮点数存在舍入误差，递归出口应使用区间阈值而非精确判等。',
-      '- **工程防爆栈方向**：深度不可控时改写为堆内存上的显式栈循环。',
-    ].join('\n');
-  }
-
-  const hasMergedNotes = promptText.includes('<merged_branch_notes');
-  const isBranch =
-    promptText.includes('【当前小节点追问】') || promptText.includes('请针对这个追问简明扼要地解答');
-  const anchorMatch = promptText.match(/锚定考点[」】：:\s]*「?([^」\n]+)」?/);
-  const anchor = anchorMatch ? anchorMatch[1].trim() : '';
-
-  if (isBranch) {
-    const topic = anchor || '这个局部细节';
-    return [
-      `针对 **${topic}**，核心机制可以这样拆解：`,
-      '',
-      `1. **本质作用**：它在当前上下文中充当 <kp>状态隔离边界</kp>，确保每一层执行互不踩踏数据；`,
-      `2. **常见盲区**：容易混淆它的 <kp>触发时机</kp> 与内存开销；`,
-      `3. **快速自检**：确认每一步都在向 <kp>收敛阈值</kp> 单调逼近。`,
-    ].join('\n');
-  }
-
-  if (hasMergedNotes) {
-    return [
-      '结合你刚才在旁路分支中圈选并澄清的前置知识点，我们把主线推进到**工程级落地**：',
-      '',
-      '- **第一步**：在堆内存中用数组模拟 <kp>显式工作栈</kp>，封装参数与阶段状态；',
-      '- **第二步**：用主循环替代自调用，命中 <kp>安全收敛区间</kp> 时直接汇总结果；',
-      '- **第三步**：加入 <kp>迭代深度熔断</kp> 与进度观测。',
-    ].join('\n');
-  }
-
-  return [
-    '下面我们沿着主线系统梳理这个主题的核心脉络（当前未配置模型 API Key，处于本地演示模式）：',
-    '',
-    '1. **核心定义**：理解机制首先要抓住 <kp>不变量约束</kp> 与状态流转规则；',
-    '2. **运行代价**：重点关注 <kp>临界复杂度</kp> 与极端输入下的退化行为；',
-    '3. **工程落地**：配合 <kp>边界防御策略</kp> 与可观测指标保证鲁棒性。',
-    '',
-    '> 提示：配置 `STEPFUN_API_KEY`（或任意 `<NAME>_API_KEY`）环境变量，或在 `/admin` 后台添加模型后即可切换为真实对话模型。',
-  ].join('\n');
-}
-
-function sendJson(res, status, payload) {
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'cache-control': 'no-store',
-  });
-  res.end(JSON.stringify(payload));
-}
-
-function readJsonBody(req, maxBytes = 256 * 1024) {
-  return new Promise((resolveBody, reject) => {
-    const chunks = [];
-    let size = 0;
-    req.on('data', (chunk) => {
-      size += chunk.length;
-      if (size > maxBytes) {
-        const err = new Error('Payload too large');
-        // @ts-ignore
-        err.code = 'PAYLOAD_TOO_LARGE';
-        req.destroy(err);
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on('end', () => {
-      if (chunks.length === 0) return resolveBody({});
-      try {
-        resolveBody(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-      } catch {
-        const err = new Error('Malformed JSON');
-        // @ts-ignore
-        err.code = 'INVALID_ARGUMENTS';
-        reject(err);
-      }
-    });
-    req.on('error', reject);
-  });
-}
-
-function isLoopbackAddress(remoteAddress) {
-  const addr = String(remoteAddress || '');
-  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
-}
-
-function checkAdminAuth(req, adminToken) {
-  if (!adminToken) {
-    if (isLoopbackAddress(req.socket?.remoteAddress)) {
-      return { ok: true, mode: 'local-open' };
-    }
-    return {
-      ok: false,
-      status: 403,
-      error: 'ADMIN_TOKEN_REQUIRED',
-      message: '公网访问后台管理必须先配置环境变量 ADMIN_TOKEN。',
-    };
-  }
-  const auth = String(req.headers.authorization || '');
-  const provided = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!provided) {
-    return {
-      ok: false,
-      status: 401,
-      error: 'UNAUTHORIZED',
-      message: '请输入后台管理口令（ADMIN_TOKEN）。',
-    };
-  }
-  const a = Buffer.from(provided, 'utf8');
-  const b = Buffer.from(adminToken, 'utf8');
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    return {
-      ok: false,
-      status: 401,
-      error: 'UNAUTHORIZED',
-      message: '后台管理口令不正确。',
-    };
-  }
-  return { ok: true, mode: 'token' };
-}
+const SESSION_COOKIE_NAME = 'qf_session';
+const TD_TX_COOKIE_NAME = 'qf_td_tx';
 
 /**
- * Start the QuestionFlow Web Server (can also be imported in tests).
+ * Create the QuestionFlow Web request handler (used by both `startWebServer` and Vercel `api/index.mjs`).
  *
  * @param {{
  *   host?: string,
@@ -179,32 +65,233 @@ function checkAdminAuth(req, adminToken) {
  *   dataDir?: string,
  *   env?: Record<string, string | undefined>,
  *   loadEnvFiles?: boolean,
+ *   fetchImpl?: typeof fetch,
+ *   kvStore?: any,
+ *   awaitTurnCompletion?: boolean,
  * }} [opts]
  */
-export async function startWebServer(opts = {}) {
+export async function createWebHandler(opts = {}) {
   const env = opts.env || process.env;
   if (opts.loadEnvFiles !== false) {
     loadDotEnvFile(join(pluginRoot, '.env.local'), env);
     loadDotEnvFile(join(pluginRoot, '.env'), env);
   }
 
+  const fetchImpl = opts.fetchImpl || fetch;
   const host = opts.host || env.HOST || '0.0.0.0';
   const port = Number(opts.port ?? env.PORT ?? 4320);
   const dataDir =
     opts.dataDir || env.QUESTIONFLOW_DATA_DIR || join(tmpdir(), 'questionflow-web-data');
   const adminToken = String(env.ADMIN_TOKEN || '').trim();
+  const publicBaseUrl = String(env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+  const allowLocalCustomApi =
+    String(env.ALLOW_LOCAL_CUSTOM_API || '').trim().toLowerCase() === '1' ||
+    String(env.ALLOW_LOCAL_CUSTOM_API || '').trim().toLowerCase() === 'true';
 
-  const registry = createProviderRegistry({ dataDir, env });
-  /** @type {Map<string, Array<{ role: 'user' | 'assistant', content: string }>>} */
+  const databaseUrl = resolveDatabaseUrl(env);
+  const kvStore =
+    opts.kvStore !== undefined
+      ? opts.kvStore
+      : databaseUrl
+        ? createNeonKvStore({ databaseUrl, fetchImpl })
+        : null;
+
+  const registry = createProviderRegistry({ dataDir, env, kvStore });
+  const userStore = createUserStore({ dataDir, env, kvStore });
+  const tdOAuth = createTokenDanceOAuth({ env, fetchImpl });
+  const internalBridgeSecret = randomBytes(32).toString('hex');
+  const awaitTurnCompletion =
+    typeof opts.awaitTurnCompletion === 'boolean'
+      ? opts.awaitTurnCompletion
+      : Boolean(env.VERCEL || env.QUESTIONFLOW_AWAIT_TURN === '1');
+
+  /** @type {Map<string, Array<{ role: 'user' | 'assistant', content: string | Array<any> }>>} */
   const memorySessions = new Map();
   const abortRoot = new AbortController();
   const internalPort = await findFreePort();
+
+  /**
+   * Build the effective model catalog for a given Web user (site default + TokenDance + user custom APIs).
+   * @param {string | null | undefined} actorId
+   */
+  async function getUserModelCatalog(actorId) {
+    const siteCat = await registry.getModelCatalog();
+    const models = siteCat.models.map((m) => ({
+      ...m,
+      source: 'site',
+    }));
+
+    /** @type {any[]} */
+    const userOwnModels = [];
+    let account = null;
+
+    if (actorId && actorId.startsWith('usr_')) {
+      account = await userStore.getAccountById(actorId);
+      if (account?.tokendance?.connected) {
+        const tdList = await tdOAuth.listModels();
+        for (const m of tdList.models) {
+          userOwnModels.push({
+            providerId: 'user-tokendance',
+            modelId: m.id,
+            displayName: `${m.name} (TokenDance)`,
+            source: 'tokendance',
+          });
+        }
+      }
+      if (account?.customProviders?.length) {
+        for (const cp of account.customProviders) {
+          if (!cp.enabled) continue;
+          for (const modelId of cp.models) {
+            userOwnModels.push({
+              providerId: `user-custom:${cp.id}`,
+              modelId,
+              displayName: `${modelId} (${cp.displayName})`,
+              source: 'custom',
+            });
+          }
+        }
+      }
+    }
+
+    const combined = [...models, ...userOwnModels];
+    let defaultModel = siteCat.default;
+    if (account && account.quota.remaining <= 0 && userOwnModels.length > 0) {
+      defaultModel = {
+        providerId: userOwnModels[0].providerId,
+        modelId: userOwnModels[0].modelId,
+      };
+    }
+
+    return {
+      live: siteCat.live || userOwnModels.length > 0,
+      models: combined,
+      default: defaultModel,
+      siteDefault: siteCat.default,
+    };
+  }
+
+  /**
+   * Resolve concrete upstream target (site, user TokenDance, or user custom API) for an invocation.
+   * @param {{ providerId?: string, modelId?: string } | null | undefined} selection
+   * @param {string | null | undefined} actorId
+   */
+  async function resolveInvocationTarget(selection, actorId) {
+    const provId = selection?.providerId || '';
+
+    // 1. User's TokenDance account
+    if (provId === 'user-tokendance') {
+      if (!actorId || !actorId.startsWith('usr_')) {
+        const err = new Error('请先登录后再使用 TokenDance 模型。');
+        // @ts-ignore
+        err.code = 'AUTH_REQUIRED';
+        throw err;
+      }
+      const apiKey = await userStore.getTokenDanceApiKey(actorId);
+      if (!apiKey) {
+        const err = new Error('尚未接入 TokenDance 或密钥已解绑，请先完成一键授权。');
+        // @ts-ignore
+        err.code = 'TOKENDANCE_REAUTH';
+        throw err;
+      }
+      const tdList = await tdOAuth.listModels();
+      const modelId = selection?.modelId || tdList.models[0]?.id || 'deepseek-v3.2';
+      return {
+        source: 'tokendance',
+        demo: false,
+        providerId: 'user-tokendance',
+        displayName: 'TokenDance',
+        baseUrl: tdOAuth.gatewayBaseUrl,
+        apiKey,
+        modelId,
+      };
+    }
+
+    // 2. User's Custom OpenAI-compatible API
+    if (provId.startsWith('user-custom:')) {
+      if (!actorId || !actorId.startsWith('usr_')) {
+        const err = new Error('请先登录后再使用自定义 API。');
+        // @ts-ignore
+        err.code = 'AUTH_REQUIRED';
+        throw err;
+      }
+      const customId = provId.slice('user-custom:'.length);
+      const target = await userStore.resolveCustomProviderTarget(actorId, customId, selection?.modelId);
+      if (!target) {
+        const err = new Error('所选自定义 API 已删除或不可用，请在「模型与 API 接入」中重新配置。');
+        // @ts-ignore
+        err.code = 'INVALID_ARGUMENTS';
+        throw err;
+      }
+      return { ...target, demo: false };
+    }
+
+    // 3. No explicit selection: if free quota is exhausted and user has connected own channel, auto-route
+    if (!provId && actorId && actorId.startsWith('usr_')) {
+      const account = await userStore.getAccountById(actorId);
+      if (account && account.quota.remaining <= 0) {
+        if (account.tokendance?.connected) {
+          return resolveInvocationTarget({ providerId: 'user-tokendance' }, actorId);
+        }
+        const firstCustom = account.customProviders.find((p) => p.enabled && p.models.length > 0);
+        if (firstCustom) {
+          return resolveInvocationTarget(
+            { providerId: `user-custom:${firstCustom.id}`, modelId: firstCustom.models[0] },
+            actorId,
+          );
+        }
+      }
+    }
+
+    // 4. Site default / configured provider (subject to 20-turn free quota in Web mode)
+    const siteTarget = await registry.resolveTarget(selection || undefined);
+    if (siteTarget) {
+      return { ...siteTarget, source: 'site', demo: false };
+    }
+    return {
+      source: 'site',
+      demo: true,
+      providerId: 'demo',
+      displayName: 'Demo-Tutor',
+      baseUrl: '',
+      apiKey: '',
+      modelId: 'Demo-Tutor',
+    };
+  }
+
+  /**
+   * Read the effective model selection for an incoming `/api/boards/:id/ask` pre-check.
+   * @param {string} userId
+   * @param {string} boardId
+   * @param {any} body
+   */
+  async function resolveAskModelSelection(userId, boardId, body) {
+    if (body?.model && typeof body.model === 'object' && body.model.providerId) {
+      return body.model;
+    }
+    try {
+      const boardPath = join(dataDir, 'users', userId, 'boards', `${boardId}.json`);
+      const board = JSON.parse(await readFile(boardPath, 'utf8'));
+      let kind = body?.kind === 'branch' ? 'branch' : 'trunk';
+      if (typeof body?.retryNodeId === 'string' && Array.isArray(board?.nodes)) {
+        const existing = board.nodes.find((n) => n.id === body.retryNodeId);
+        if (existing) kind = existing.kind === 'branch' ? 'branch' : 'trunk';
+      }
+      const trunkModel = board?.models?.trunk || null;
+      const branchModel = board?.models?.branch || null;
+      return kind === 'branch' ? branchModel || trunkModel : trunkModel;
+    } catch {
+      return null;
+    }
+  }
 
   /** @type {any} */
   const miniAppContext = {
     pluginId: 'question-flow',
     pluginRoot,
     dataDir,
+    storage: kvStore,
+    awaitTurnCompletion,
+    internalBridgeSecret,
     listen: { host: '127.0.0.1', port: internalPort },
     signal: abortRoot.signal,
     logger: {
@@ -244,8 +331,8 @@ export async function startWebServer(opts = {}) {
       observe: async () => {},
     },
     agent: {
-      models: async () => {
-        const catalog = await registry.getModelCatalog();
+      models: async (optsArg) => {
+        const catalog = await getUserModelCatalog(optsArg?.actorId);
         return {
           models: catalog.models,
           default: catalog.default,
@@ -269,18 +356,33 @@ export async function startWebServer(opts = {}) {
         text: '',
       }),
       run: async (input, options = {}) => {
+        const actorId = typeof options.actorId === 'string' ? options.actorId : null;
+        const isInternalPrepass = Boolean(options.isInternalPrepass);
         const sessionId = input.sessionId || `sess_${randomUUID().slice(0, 10)}`;
         const turnId = `turn_${randomUUID().slice(0, 8)}`;
-        const target = await registry.resolveTarget(input.model);
-        const chosenModel = target
-          ? { providerId: target.providerId, modelId: target.modelId }
-          : { providerId: 'demo', modelId: 'Demo-Tutor' };
+        const target = await resolveInvocationTarget(input.model, actorId);
+        const chosenModel = {
+          providerId: target.providerId,
+          modelId: target.modelId,
+        };
+
+        /** @type {{ release: (commit: boolean) => Promise<any> } | null} */
+        let quotaReservation = null;
+        if (actorId && actorId.startsWith('usr_') && target.source === 'site' && !isInternalPrepass) {
+          quotaReservation = await userStore.reserveFreeTurn(actorId);
+        }
 
         if (!memorySessions.has(sessionId)) {
           memorySessions.set(sessionId, []);
         }
         const history = memorySessions.get(sessionId) || [];
-        history.push({ role: 'user', content: input.text });
+        const userContent = await buildProviderUserMessageContent({
+          text: input.text,
+          attachments: Array.isArray(options.attachments) ? options.attachments : [],
+          target,
+          fetchImpl,
+        });
+        history.push({ role: 'user', content: userContent });
 
         options.onEvent?.({
           type: 'turn.started',
@@ -289,50 +391,188 @@ export async function startWebServer(opts = {}) {
           model: chosenModel,
         });
 
-        if (target) {
-          const text = await streamOpenAiCompatible({
-            baseUrl: target.baseUrl,
-            apiKey: target.apiKey,
-            modelId: target.modelId,
-            messages: history,
-            signal: options.signal,
-            onDelta: (delta) => {
-              options.onEvent?.({ type: 'text.delta', sessionId, turnId, text: delta });
-            },
-          });
-          history.push({ role: 'assistant', content: text });
-          options.onEvent?.({ type: 'turn.finished', sessionId, turnId, status: 'finished', text });
-          return { sessionId, turnId, model: chosenModel, status: 'finished', text };
-        }
-
-        // Fallback Demo Tutor when no provider API key is configured
-        const fullReply = buildDemoReply(input.text);
-        const chunks = fullReply.match(/.{1,4}/gs) || [fullReply];
-        let built = '';
-        for (const piece of chunks) {
-          if (options.signal?.aborted) {
-            return { sessionId, turnId, model: chosenModel, status: 'aborted', text: built };
+        try {
+          if (!target.demo) {
+            const text = await streamOpenAiCompatible({
+              baseUrl: target.baseUrl,
+              apiKey: target.apiKey,
+              modelId: target.modelId,
+              messages: history,
+              signal: options.signal,
+              fetchImpl,
+              onDelta: (delta) => {
+                options.onEvent?.({ type: 'text.delta', sessionId, turnId, text: delta });
+              },
+            });
+            history.push({ role: 'assistant', content: text });
+            if (quotaReservation) {
+              const updatedQuota = await quotaReservation.release(true);
+              options.onEvent?.({ type: 'quota.updated', quota: updatedQuota });
+            }
+            options.onEvent?.({ type: 'turn.finished', sessionId, turnId, status: 'finished', text });
+            return { sessionId, turnId, model: chosenModel, status: 'finished', text };
           }
-          await new Promise((r) => setTimeout(r, 14));
-          built += piece;
-          options.onEvent?.({ type: 'text.delta', sessionId, turnId, text: piece });
+
+          // Fallback Demo Tutor when no site provider API key is configured
+          const fullReply = buildDemoReply(input.text);
+          const chunks = fullReply.match(/.{1,4}/gs) || [fullReply];
+          let built = '';
+          for (const piece of chunks) {
+            if (options.signal?.aborted) {
+              if (quotaReservation) await quotaReservation.release(false);
+              return { sessionId, turnId, model: chosenModel, status: 'aborted', text: built };
+            }
+            await new Promise((r) => setTimeout(r, 8));
+            built += piece;
+            options.onEvent?.({ type: 'text.delta', sessionId, turnId, text: piece });
+          }
+          history.push({ role: 'assistant', content: fullReply });
+          if (quotaReservation) {
+            const updatedQuota = await quotaReservation.release(true);
+            options.onEvent?.({ type: 'quota.updated', quota: updatedQuota });
+          }
+          options.onEvent?.({
+            type: 'turn.finished',
+            sessionId,
+            turnId,
+            status: 'finished',
+            text: fullReply,
+          });
+          return { sessionId, turnId, model: chosenModel, status: 'finished', text: fullReply };
+        } catch (err) {
+          if (quotaReservation) {
+            await quotaReservation.release(false);
+          }
+          throw err;
         }
-        history.push({ role: 'assistant', content: fullReply });
-        options.onEvent?.({
-          type: 'turn.finished',
-          sessionId,
-          turnId,
-          status: 'finished',
-          text: fullReply,
-        });
-        return { sessionId, turnId, model: chosenModel, status: 'finished', text: fullReply };
       },
     },
   };
 
   const miniAppLifecycle = await startMiniApp(miniAppContext);
+  const proxyAgent = new HttpAgent({
+    keepAlive: true,
+    maxSockets: 32,
+    keepAliveMsecs: 15000,
+  });
 
-  const gateway = createServer(async (req, res) => {
+  /** @param {import('node:http').IncomingMessage} req */
+  function isSecureReq(req) {
+    const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    return proto === 'https' || publicBaseUrl.startsWith('https://');
+  }
+
+  /** @param {import('node:http').IncomingMessage} req */
+  function resolveOrigin(req) {
+    if (publicBaseUrl) return publicBaseUrl;
+    const proto = isSecureReq(req) ? 'https' : 'http';
+    const hostHeader = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    if (hostHeader) return `${proto}://${hostHeader}`;
+    return `http://127.0.0.1:${actualPort}`;
+  }
+
+  /** @param {import('node:http').IncomingMessage} req */
+  async function getSessionAccount(req) {
+    const cookies = parseCookies(req.headers.cookie);
+    const token = cookies[SESSION_COOKIE_NAME];
+    if (!token) return null;
+    return userStore.getAccountBySessionToken(token);
+  }
+
+  /** @param {any} account */
+  async function buildRuntimeStatus(account) {
+    let tokendanceModels = [];
+    if (account?.tokendance?.connected) {
+      const list = await tdOAuth.listModels();
+      tokendanceModels = list.models;
+    }
+    const siteCat = await registry.getModelCatalog();
+    return {
+      mode: 'web',
+      authRequired: true,
+      quotaEnabled: true,
+      customApiEnabled: true,
+      tokendanceEnabled: true,
+      freeQuotaLimit: userStore.defaultFreeQuotaLimit,
+      authenticated: Boolean(account),
+      user: account?.user || null,
+      quota: account?.quota || null,
+      tokendance: account
+        ? {
+            ...account.tokendance,
+            modelCount: tokendanceModels.length,
+            models: tokendanceModels,
+          }
+        : null,
+      customProviders: account?.customProviders || [],
+      siteDefaultModel: siteCat.default,
+    };
+  }
+
+  /**
+   * Forward request to internal QuestionFlow core with stripped client `x-qf-*` headers
+   * and signed `x-qf-bridge-secret` + `x-qf-actor-id`.
+   *
+   * @param {import('node:http').IncomingMessage} req
+   * @param {import('node:http').ServerResponse} res
+   * @param {string} actorId
+   * @param {Buffer | null} [bufferedBody]
+   */
+  function proxyToCore(req, res, actorId, bufferedBody = null) {
+    /** @type {Record<string, any>} */
+    const fwdHeaders = {};
+    for (const [k, v] of Object.entries(req.headers)) {
+      if (k.toLowerCase().startsWith('x-qf-')) continue;
+      fwdHeaders[k] = v;
+    }
+    fwdHeaders.host = `127.0.0.1:${internalPort}`;
+    fwdHeaders['x-qf-bridge-secret'] = internalBridgeSecret;
+    fwdHeaders['x-qf-actor-id'] = actorId;
+    if (bufferedBody !== null) {
+      fwdHeaders['content-length'] = String(bufferedBody.length);
+    }
+
+    const proxyReq = httpRequest(
+      {
+        hostname: '127.0.0.1',
+        port: internalPort,
+        path: req.url ?? '/',
+        method: req.method ?? 'GET',
+        headers: fwdHeaders,
+        agent: req.url?.startsWith('/api/events') ? false : proxyAgent,
+      },
+      (proxyRes) => {
+        res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+        proxyRes.pipe(res);
+      },
+    );
+
+    proxyReq.on('error', (err) => {
+      if (!res.headersSent) {
+        sendJson(res, 502, { error: 'upstream_error', message: err.message });
+      } else {
+        res.end();
+      }
+    });
+
+    res.on('close', () => {
+      if (!res.writableEnded && !proxyReq.destroyed) proxyReq.destroy();
+    });
+
+    if (bufferedBody !== null) {
+      proxyReq.end(bufferedBody);
+    } else {
+      req.pipe(proxyReq);
+    }
+  }
+
+  let actualPort = port;
+
+  /**
+   * @param {import('node:http').IncomingMessage} req
+   * @param {import('node:http').ServerResponse} res
+   */
+  const handleRequest = async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://questionflow.local');
     const pathname = url.pathname;
     const method = req.method ?? 'GET';
@@ -341,16 +581,306 @@ export async function startWebServer(opts = {}) {
       // 1. Health endpoint
       if (method === 'GET' && pathname === '/healthz') {
         const catalog = await registry.getModelCatalog();
-        sendJson(res, 200, {
+        /** @type {any} */
+        const health = {
           ok: true,
+          mode: 'web',
+          storage: kvStore ? kvStore.kind || 'neon' : 'fs',
           live: catalog.live,
           modelCount: catalog.models.length,
           defaultModel: catalog.default,
-        });
+        };
+        if (url.searchParams.get('db') === '1' && kvStore && typeof kvStore.ping === 'function') {
+          try {
+            const ping = await kvStore.ping();
+            health.dbOk = Boolean(ping?.ok);
+            health.dbLatencyMs = ping?.latencyMs ?? null;
+          } catch (err) {
+            health.dbOk = false;
+            health.dbError = err instanceof Error ? err.message : 'db_ping_failed';
+          }
+        }
+        sendJson(res, 200, health);
         return;
       }
 
-      // 2. Admin UI page
+      // 2. Runtime Capability & Account Status (`/api/runtime`, `/api/account/status`)
+      if (method === 'GET' && (pathname === '/api/runtime' || pathname === '/api/account/status')) {
+        const account = await getSessionAccount(req);
+        sendJson(res, 200, await buildRuntimeStatus(account));
+        return;
+      }
+
+      // 3. Lightweight Auth Routes (`/api/auth/register`, `/api/auth/login`, `/api/auth/logout`)
+      if (method === 'POST' && pathname === '/api/auth/register') {
+        const body = await readJsonBody(req);
+        const result = await userStore.register({
+          username: String(body.username || ''),
+          password: String(body.password || ''),
+        });
+        const cookie = serializeCookie(SESSION_COOKIE_NAME, result.sessionToken, {
+          httpOnly: true,
+          sameSite: 'Lax',
+          secure: isSecureReq(req),
+          path: '/',
+          maxAge: 30 * 24 * 60 * 60,
+        });
+        sendJson(res, 201, await buildRuntimeStatus(result.account), { 'set-cookie': cookie });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/login') {
+        const body = await readJsonBody(req);
+        const result = await userStore.login({
+          username: String(body.username || ''),
+          password: String(body.password || ''),
+        });
+        const cookie = serializeCookie(SESSION_COOKIE_NAME, result.sessionToken, {
+          httpOnly: true,
+          sameSite: 'Lax',
+          secure: isSecureReq(req),
+          path: '/',
+          maxAge: 30 * 24 * 60 * 60,
+        });
+        sendJson(res, 200, await buildRuntimeStatus(result.account), { 'set-cookie': cookie });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/logout') {
+        const cookies = parseCookies(req.headers.cookie);
+        await userStore.logout(cookies[SESSION_COOKIE_NAME]);
+        const clearCookie = serializeCookie(SESSION_COOKIE_NAME, '', {
+          httpOnly: true,
+          sameSite: 'Lax',
+          secure: isSecureReq(req),
+          path: '/',
+          maxAge: 0,
+        });
+        sendJson(res, 200, await buildRuntimeStatus(null), { 'set-cookie': clearCookie });
+        return;
+      }
+
+      // 4. TokenDance S256 PKCE OAuth Flow (`/auth/tokendance/start`, `/auth/tokendance/callback`)
+      if (method === 'GET' && pathname === '/auth/tokendance/start') {
+        const account = await getSessionAccount(req);
+        if (!account) {
+          const html = renderOAuthCallbackHtml({
+            ok: false,
+            title: '请先登录',
+            message: '请先在 QuestionFlow 中登录或注册账号，再发起 TokenDance 授权。',
+            queryFlag: 'td=auth_required',
+          });
+          res.writeHead(401, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+          res.end(html);
+          return;
+        }
+        const callbackUrl = `${resolveOrigin(req)}/auth/tokendance/callback`;
+        const started = tdOAuth.startAuthorization({
+          userId: account.user.id,
+          callbackUrl,
+          keyName: 'QuestionFlow',
+        });
+        const txCookie = serializeCookie(TD_TX_COOKIE_NAME, started.txId, {
+          httpOnly: true,
+          sameSite: 'Lax',
+          secure: isSecureReq(req),
+          path: '/auth/tokendance',
+          maxAge: started.expiresInSec,
+        });
+        res.writeHead(302, {
+          location: started.authorizeUrl,
+          'set-cookie': txCookie,
+          'cache-control': 'no-store',
+        });
+        res.end();
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/auth/tokendance/callback') {
+        const clearTxCookie = serializeCookie(TD_TX_COOKIE_NAME, '', {
+          httpOnly: true,
+          sameSite: 'Lax',
+          secure: isSecureReq(req),
+          path: '/auth/tokendance',
+          maxAge: 0,
+        });
+
+        const errParam = url.searchParams.get('error');
+        if (errParam) {
+          const html = renderOAuthCallbackHtml({
+            ok: false,
+            title: '已取消 TokenDance 授权',
+            message: errParam === 'access_denied' ? '你取消了本次 TokenDance 授权。' : `授权失败：${errParam}`,
+            queryFlag: 'td=cancelled',
+          });
+          res.writeHead(200, {
+            'content-type': 'text/html; charset=utf-8',
+            'set-cookie': clearTxCookie,
+            'cache-control': 'no-store',
+          });
+          res.end(html);
+          return;
+        }
+
+        const account = await getSessionAccount(req);
+        if (!account) {
+          const html = renderOAuthCallbackHtml({
+            ok: false,
+            title: '登录状态已失效',
+            message: '请先回到 QuestionFlow 重新登录后，再发起 TokenDance 授权。',
+            queryFlag: 'td=auth_required',
+          });
+          res.writeHead(401, {
+            'content-type': 'text/html; charset=utf-8',
+            'set-cookie': clearTxCookie,
+            'cache-control': 'no-store',
+          });
+          res.end(html);
+          return;
+        }
+
+        const cookies = parseCookies(req.headers.cookie);
+        const txId = cookies[TD_TX_COOKIE_NAME];
+        const code = url.searchParams.get('code') || '';
+        try {
+          const { apiKey } = await tdOAuth.exchangeCallback({
+            txId,
+            userId: account.user.id,
+            code,
+          });
+          await userStore.setTokenDanceKey(account.user.id, apiKey, 'oauth');
+          await tdOAuth.listModels({ forceRefresh: true }).catch(() => {});
+          const html = renderOAuthCallbackHtml({
+            ok: true,
+            title: 'TokenDance 接入成功',
+            message: '密钥已在服务端加密保存，即将回到画布并自动同步可用模型。',
+            queryFlag: 'td=connected',
+          });
+          res.writeHead(200, {
+            'content-type': 'text/html; charset=utf-8',
+            'set-cookie': clearTxCookie,
+            'cache-control': 'no-store',
+          });
+          res.end(html);
+        } catch (err) {
+          const html = renderOAuthCallbackHtml({
+            ok: false,
+            title: 'TokenDance 授权失败',
+            message: err instanceof Error ? err.message : '换取 API Key 失败，请重试。',
+            queryFlag: 'td=error',
+          });
+          res.writeHead(400, {
+            'content-type': 'text/html; charset=utf-8',
+            'set-cookie': clearTxCookie,
+            'cache-control': 'no-store',
+          });
+          res.end(html);
+        }
+        return;
+      }
+
+      // 5. User-Scoped Provider Management (`/api/user/providers*`)
+      if (pathname.startsWith('/api/user/providers')) {
+        const account = await getSessionAccount(req);
+        if (!account) {
+          sendJson(res, 401, { error: 'AUTH_REQUIRED', message: '请先登录账号后再管理模型接入。' });
+          return;
+        }
+        const userId = account.user.id;
+
+        if (method === 'GET' && pathname === '/api/user/providers') {
+          sendJson(res, 200, await buildRuntimeStatus(account));
+          return;
+        }
+
+        if (method === 'POST' && pathname === '/api/user/providers/tokendance/manual') {
+          const body = await readJsonBody(req);
+          const updated = await userStore.setTokenDanceKey(userId, String(body.apiKey || ''), 'manual');
+          await tdOAuth.listModels({ forceRefresh: true }).catch(() => {});
+          sendJson(res, 200, await buildRuntimeStatus(updated));
+          return;
+        }
+
+        if (method === 'POST' && pathname === '/api/user/providers/tokendance/refresh') {
+          await tdOAuth.listModels({ forceRefresh: true });
+          const refreshed = await userStore.getAccountById(userId);
+          sendJson(res, 200, await buildRuntimeStatus(refreshed));
+          return;
+        }
+
+        if (method === 'DELETE' && pathname === '/api/user/providers/tokendance') {
+          const updated = await userStore.removeTokenDanceKey(userId);
+          sendJson(res, 200, await buildRuntimeStatus(updated));
+          return;
+        }
+
+        if (method === 'POST' && pathname === '/api/user/providers/custom/test') {
+          const body = await readJsonBody(req);
+          let baseUrl = '';
+          let apiKey = '';
+          let modelId = String(body.modelId || '').trim();
+
+          if (body.id && !body.apiKey) {
+            const target = await userStore.resolveCustomProviderTarget(
+              userId,
+              String(body.id),
+              modelId || undefined,
+            );
+            if (!target) {
+              sendJson(res, 404, { ok: false, error: '未找到该自定义 API 配置' });
+              return;
+            }
+            baseUrl = body.baseUrl
+              ? validateCustomBaseUrl(String(body.baseUrl), { allowLocal: allowLocalCustomApi })
+              : target.baseUrl;
+            apiKey = target.apiKey;
+            modelId = modelId || target.modelId;
+          } else {
+            baseUrl = validateCustomBaseUrl(String(body.baseUrl || ''), {
+              allowLocal: allowLocalCustomApi,
+            });
+            apiKey = String(body.apiKey || '').trim();
+            if (!apiKey || !modelId) {
+              sendJson(res, 400, { ok: false, error: '请填写 Base URL、API Key 与至少一个模型 ID' });
+              return;
+            }
+          }
+
+          const testRes = await testOpenAiCompatibleEndpoint({
+            baseUrl,
+            apiKey,
+            modelId,
+            providerId: 'user-custom',
+            fetchImpl,
+          });
+          sendJson(res, 200, testRes);
+          return;
+        }
+
+        if (method === 'POST' && pathname === '/api/user/providers/custom') {
+          const body = await readJsonBody(req);
+          const saved = await userStore.upsertCustomProvider(userId, body, {
+            allowLocal: allowLocalCustomApi,
+          });
+          sendJson(res, 200, {
+            provider: saved.provider,
+            ...(await buildRuntimeStatus(saved.account)),
+          });
+          return;
+        }
+
+        const customDelMatch = pathname.match(/^\/api\/user\/providers\/custom\/([a-zA-Z0-9_-]{1,64})$/);
+        if (customDelMatch && method === 'DELETE') {
+          const updated = await userStore.deleteCustomProvider(userId, customDelMatch[1]);
+          sendJson(res, 200, await buildRuntimeStatus(updated));
+          return;
+        }
+
+        sendJson(res, 404, { error: 'user_provider_route_not_found' });
+        return;
+      }
+
+      // 6. Admin UI page
       if (method === 'GET' && (pathname === '/admin' || pathname === '/admin/')) {
         const html = await readFile(join(__dirname, 'admin-ui.html'), 'utf8');
         res.writeHead(200, {
@@ -361,7 +891,7 @@ export async function startWebServer(opts = {}) {
         return;
       }
 
-      // 3. Admin APIs (`/admin/api/*`)
+      // 7. Admin APIs (`/admin/api/*`)
       if (pathname.startsWith('/admin/api/')) {
         const auth = checkAdminAuth(req, adminToken);
         if (!auth.ok) {
@@ -371,14 +901,48 @@ export async function startWebServer(opts = {}) {
 
         if (method === 'GET' && pathname === '/admin/api/providers') {
           const snapshot = await registry.getAdminSnapshot();
-          sendJson(res, 200, { ...snapshot, authMode: auth.mode });
+          const vercelConfigured = Boolean(
+            String(env.VERCEL_TOKEN || '').trim() && String(env.VERCEL_PROJECT_ID || '').trim(),
+          );
+          sendJson(res, 200, { ...snapshot, authMode: auth.mode, vercelConfigured });
+          return;
+        }
+
+        if (method === 'POST' && pathname === '/admin/api/providers/models') {
+          const body = await readJsonBody(req);
+          let baseUrl = String(body.baseUrl || '').trim();
+          let apiKey = String(body.apiKey || '').trim();
+          const providerId = String(body.id || body.providerId || '').trim().toLowerCase();
+          if (providerId && (!baseUrl || !apiKey)) {
+            const existing = (await registry.getResolvedProviders()).find((p) => p.id === providerId);
+            if (existing) {
+              if (!baseUrl) baseUrl = existing.baseUrl;
+              if (!apiKey) apiKey = existing.apiKey;
+            }
+          }
+          const result = await fetchOpenAiCompatibleModels({ baseUrl, apiKey, fetchImpl });
+          sendJson(res, 200, result);
           return;
         }
 
         if (method === 'POST' && pathname === '/admin/api/providers') {
           const body = await readJsonBody(req);
           const snapshot = await registry.upsertProvider(body);
-          sendJson(res, 200, snapshot);
+          let vercelSync = null;
+          if (body.syncVercel !== false) {
+            const resolved = (await registry.getResolvedProviders()).find(
+              (p) => p.id === String(body.id || '').trim().toLowerCase(),
+            );
+            vercelSync = await syncProviderToVercelEnv({
+              provider: resolved || body,
+              env,
+              fetchImpl,
+            });
+          }
+          const vercelConfigured = Boolean(
+            String(env.VERCEL_TOKEN || '').trim() && String(env.VERCEL_PROJECT_ID || '').trim(),
+          );
+          sendJson(res, 200, { ...snapshot, vercelConfigured, vercelSync });
           return;
         }
 
@@ -410,63 +974,131 @@ export async function startWebServer(opts = {}) {
         return;
       }
 
-      // 4. Reverse proxy all other routes (including SSE `/api/events`) to QuestionFlow core
-      const proxyReq = httpRequest(
-        {
-          hostname: '127.0.0.1',
-          port: internalPort,
-          path: req.url ?? '/',
-          method,
-          headers: { ...req.headers, host: `127.0.0.1:${internalPort}` },
-        },
-        (proxyRes) => {
-          res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
-          proxyRes.pipe(res);
-        },
-      );
-
-      proxyReq.on('error', (err) => {
-        if (!res.headersSent) {
-          sendJson(res, 502, { error: 'upstream_error', message: err.message });
-        } else {
-          res.end();
+      // 8. Pre-check Ask Quota & Auth before proxying (`POST /api/boards/:id/ask`)
+      const askMatch = pathname.match(/^\/api\/boards\/([a-zA-Z0-9_-]{1,64})\/ask$/);
+      if (askMatch && method === 'POST') {
+        const account = await getSessionAccount(req);
+        if (!account) {
+          sendJson(res, 401, {
+            error: 'AUTH_REQUIRED',
+            message: '请先登录或注册以开始对话（新账号赠送 20 次免费对话）。',
+          });
+          return;
         }
-      });
+        const rawBody = await readRawBody(req, 512 * 1024);
+        let parsedBody = {};
+        if (rawBody.length > 0) {
+          try {
+            parsedBody = JSON.parse(rawBody.toString('utf8'));
+          } catch {
+            sendJson(res, 400, { error: 'INVALID_ARGUMENTS', message: '请求 JSON 格式错误' });
+            return;
+          }
+        }
+        const selection = await resolveAskModelSelection(account.user.id, askMatch[1], parsedBody);
+        const target = await resolveInvocationTarget(selection, account.user.id);
+        if (target.source === 'site') {
+          const check = await userStore.checkFreeQuota(account.user.id);
+          if (!check.allowed) {
+            sendJson(res, 402, {
+              error: 'QUOTA_EXCEEDED',
+              message: `免费体验额度（${check.quota.limit} 次）已用完，请升级、接入 TokenDance 或配置自定义 API。`,
+              quota: check.quota,
+            });
+            return;
+          }
+        }
+        proxyToCore(req, res, account.user.id, rawBody);
+        return;
+      }
 
-      res.on('close', () => {
-        if (!res.writableEnded && !proxyReq.destroyed) proxyReq.destroy();
-      });
-
-      req.pipe(proxyReq);
+      // 9. Reverse proxy all other routes (including SSE `/api/events`) to QuestionFlow core
+      const account = await getSessionAccount(req);
+      proxyToCore(req, res, account?.user?.id || 'guest');
     } catch (error) {
       const code =
         error && typeof error === 'object' && 'code' in error ? String(error.code) : 'INTERNAL_ERROR';
-      const status = code === 'INVALID_ARGUMENTS' ? 400 : code === 'PAYLOAD_TOO_LARGE' ? 413 : 500;
+      const explicitStatus =
+        error && typeof error === 'object' && 'status' in error && Number.isInteger(error.status)
+          ? Number(error.status)
+          : null;
+      const status =
+        explicitStatus ||
+        (code === 'INVALID_ARGUMENTS'
+          ? 400
+          : code === 'AUTH_REQUIRED' || code === 'INVALID_CREDENTIALS'
+            ? 401
+            : code === 'QUOTA_EXCEEDED'
+              ? 402
+              : code === 'USER_EXISTS'
+                ? 409
+                : code === 'PAYLOAD_TOO_LARGE'
+                  ? 413
+                  : 500);
       sendJson(res, status, {
         error: code,
         message: error instanceof Error ? error.message : 'Server error',
+        ...(error && typeof error === 'object' && 'quota' in error ? { quota: error.quota } : {}),
       });
     }
-  });
+  };
+
+  const dispose = async () => {
+    abortRoot.abort();
+    proxyAgent.destroy();
+    await miniAppLifecycle?.dispose?.();
+  };
+
+  return {
+    host,
+    port: actualPort,
+    setActualPort: (p) => {
+      actualPort = p;
+    },
+    registry,
+    userStore,
+    tdOAuth,
+    kvStore,
+    handleRequest,
+    dispose,
+  };
+}
+
+/**
+ * Start the QuestionFlow Web Server (can also be imported in tests).
+ *
+ * @param {Parameters<typeof createWebHandler>[0]} [opts]
+ */
+export async function startWebServer(opts = {}) {
+  const web = await createWebHandler(opts);
+  const gateway = createServer(web.handleRequest);
 
   await new Promise((resolveListen, rejectListen) => {
     gateway.once('error', rejectListen);
-    gateway.listen(port, host, () => {
+    gateway.listen(web.port, web.host, () => {
       gateway.off('error', rejectListen);
       resolveListen(undefined);
     });
   });
 
   const addr = gateway.address();
-  const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+  const actualPort = typeof addr === 'object' && addr ? addr.port : web.port;
+  web.setActualPort(actualPort);
 
   const dispose = async () => {
-    abortRoot.abort();
     await new Promise((r) => gateway.close(() => r(undefined)));
-    await miniAppLifecycle?.dispose?.();
+    await web.dispose();
   };
 
-  return { host, port: actualPort, registry, dispose };
+  return {
+    host: web.host,
+    port: actualPort,
+    registry: web.registry,
+    userStore: web.userStore,
+    tdOAuth: web.tdOAuth,
+    kvStore: web.kvStore,
+    dispose,
+  };
 }
 
 // Direct CLI execution

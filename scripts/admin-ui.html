@@ -90,7 +90,6 @@
       <header>
         <div>
           <h1>QuestionFlow · 模型与后台管理</h1>
-          <div class="sub">自动扫描 <code>&lt;PREFIX&gt;_API_KEY</code> 环境变量，并可在此动态管理默认模型与运行时配置</div>
         </div>
         <div class="row">
           <a class="btn-link" href="/board">← 返回画布</a>
@@ -112,20 +111,13 @@
       <div id="mainContent" style="display:none;">
         <!-- Default Model Selection -->
         <section class="card">
-          <h2>默认对话模型（用户进入画布即生效）</h2>
-          <div class="grid-2">
-            <div>
-              <label for="selDefaultTrunk">主线默认模型</label>
-              <select id="selDefaultTrunk"></select>
-            </div>
-            <div>
-              <label for="selDefaultBranch">旁路小节点 / Squash 默认模型</label>
-              <select id="selDefaultBranch"></select>
-            </div>
+          <h2>默认对话模型（主线与旁路小段共用，用户进入画布即生效）</h2>
+          <div>
+            <label for="selDefaultTrunk">默认模型（主线与小段相同）</label>
+            <select id="selDefaultTrunk"></select>
           </div>
           <div class="row" style="margin-top:12px;">
             <button id="btnSaveDefaults" class="primary" type="button">保存默认模型</button>
-            <span class="hint" id="defaultHint"></span>
           </div>
         </section>
 
@@ -163,11 +155,21 @@
               </div>
             </div>
             <div style="margin-top:10px;">
-              <label for="fModels">模型列表（逗号分隔）</label>
+              <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+                <label for="fModels" style="margin:0;">模型列表（逗号分隔）</label>
+                <button id="btnFetchModels" type="button" style="padding:3px 10px;font-size:12px;">自动获取模型</button>
+              </div>
               <input id="fModels" placeholder="step-2-mini, step-2-16k, step-1-8k" />
             </div>
-            <div class="row" style="margin-top:12px;">
-              <button type="submit" class="primary">保存供应商</button>
+            <div class="row" style="margin-top:12px;justify-content:space-between;">
+              <div class="row">
+                <button type="submit" class="primary">保存供应商</button>
+                <label class="row" style="margin:0;gap:6px;cursor:pointer;">
+                  <input id="chkSyncVercel" type="checkbox" style="width:auto;margin:0;" checked />
+                  <span>同步到 Vercel 环境变量（未配置时保存到管理员账号下）</span>
+                </label>
+              </div>
+              <span class="hint" id="vercelSyncHint" style="margin:0;"></span>
             </div>
           </form>
         </section>
@@ -180,8 +182,9 @@
       const mainContent = document.getElementById('mainContent');
       const providerList = document.getElementById('providerList');
       const selDefaultTrunk = document.getElementById('selDefaultTrunk');
-      const selDefaultBranch = document.getElementById('selDefaultBranch');
-      const defaultHint = document.getElementById('defaultHint');
+      const chkSyncVercel = document.getElementById('chkSyncVercel');
+      const vercelSyncHint = document.getElementById('vercelSyncHint');
+      const btnFetchModels = document.getElementById('btnFetchModels');
 
       let state = null;
 
@@ -229,27 +232,26 @@
           }
         }
 
-        for (const select of [selDefaultTrunk, selDefaultBranch]) {
-          select.innerHTML = '';
-          if (activeModels.length === 0) {
+        selDefaultTrunk.innerHTML = '';
+        if (activeModels.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = '暂无可用模型（当前处于本地演示模式）';
+          selDefaultTrunk.appendChild(opt);
+        } else {
+          for (const item of activeModels) {
             const opt = document.createElement('option');
-            opt.value = '';
-            opt.textContent = '暂无可用模型（当前处于本地演示模式）';
-            select.appendChild(opt);
-          } else {
-            for (const item of activeModels) {
-              const opt = document.createElement('option');
-              opt.value = encodeKey(item);
-              opt.textContent = item.label;
-              select.appendChild(opt);
-            }
+            opt.value = encodeKey(item);
+            opt.textContent = item.label;
+            selDefaultTrunk.appendChild(opt);
           }
         }
         if (state.defaultTrunk) selDefaultTrunk.value = encodeKey(state.defaultTrunk);
-        if (state.defaultBranch) selDefaultBranch.value = encodeKey(state.defaultBranch);
-        defaultHint.textContent = state.live
-          ? `当前生效：${state.defaultTrunk?.providerId}/${state.defaultTrunk?.modelId}`
-          : '未配置任何可用 API Key，画布将使用内置演示导师';
+        if (vercelSyncHint) {
+          vercelSyncHint.textContent = state.vercelConfigured
+            ? '已检测到 VERCEL_TOKEN / VERCEL_PROJECT_ID，保存时将自动同步到 Vercel'
+            : '未配置 Vercel 凭证，保存后将归属存储在管理员本地配置中';
+        }
 
         providerList.innerHTML = '';
         if (state.providers.length === 0) {
@@ -373,17 +375,45 @@
 
       document.getElementById('btnSaveDefaults').addEventListener('click', async () => {
         try {
+          const unified = decodeKey(selDefaultTrunk.value);
           state = await adminFetch('/admin/api/defaults', {
             method: 'POST',
             body: JSON.stringify({
-              defaultTrunk: decodeKey(selDefaultTrunk.value),
-              defaultBranch: decodeKey(selDefaultBranch.value),
+              defaultTrunk: unified,
+              defaultBranch: unified,
             }),
           });
           render();
-          showStatus('已保存默认对话模型，刷新画布即可生效。');
+          showStatus('已保存默认对话模型（主线与小段共用），刷新画布即可生效。');
         } catch (e) {
           showStatus(e.message, true);
+        }
+      });
+
+      btnFetchModels.addEventListener('click', async () => {
+        const id = document.getElementById('fId').value.trim();
+        const baseUrl = document.getElementById('fBaseUrl').value.trim();
+        const apiKey = document.getElementById('fApiKey').value.trim();
+        btnFetchModels.disabled = true;
+        btnFetchModels.textContent = '获取中...';
+        try {
+          const res = await adminFetch('/admin/api/providers/models', {
+            method: 'POST',
+            body: JSON.stringify({ id, baseUrl, apiKey }),
+          });
+          if (!res.ok) {
+            showStatus(`自动获取模型失败：${res.error || '请检查 Base URL 与 API Key'}`, true);
+          } else if (!res.models?.length) {
+            showStatus('接口返回成功，但模型列表为空，请手动输入模型 ID。', true);
+          } else {
+            document.getElementById('fModels').value = res.models.join(', ');
+            showStatus(`已自动获取 ${res.models.length} 个模型（${res.latencyMs}ms），可删减后点击保存。`);
+          }
+        } catch (e) {
+          showStatus(e.message, true);
+        } finally {
+          btnFetchModels.disabled = false;
+          btnFetchModels.textContent = '自动获取模型';
         }
       });
 
@@ -395,6 +425,7 @@
             displayName: document.getElementById('fDisplayName').value.trim(),
             baseUrl: document.getElementById('fBaseUrl').value.trim(),
             models: document.getElementById('fModels').value.trim(),
+            syncVercel: Boolean(chkSyncVercel?.checked),
           };
           const key = document.getElementById('fApiKey').value.trim();
           if (key) payload.apiKey = key;
@@ -404,7 +435,13 @@
           });
           document.getElementById('fApiKey').value = '';
           render();
-          showStatus(`已保存供应商 ${payload.id}`);
+          const vSync = state.vercelSync;
+          const syncNote = vSync?.synced
+            ? `（已同步到 Vercel：${(vSync.syncedKeys || []).join(', ')}）`
+            : vSync?.configured && vSync?.reason
+              ? `（管理员本地已保存；${vSync.reason}）`
+              : '（已保存到管理员账号本地配置）';
+          showStatus(`已保存供应商 ${payload.id}${syncNote}`);
         } catch (e) {
           showStatus(e.message, true);
         }

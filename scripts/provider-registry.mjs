@@ -20,6 +20,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { describeTokenDanceRecovery } from './tokendance-oauth.mjs';
 
 /**
  * Built-in presets for common OpenAI-compatible providers.
@@ -29,7 +30,7 @@ export const PROVIDER_PRESETS = {
   stepfun: {
     displayName: 'StepFun 阶跃星辰',
     baseUrl: 'https://api.stepfun.com/v1',
-    defaultModels: ['step-2-mini', 'step-2-16k', 'step-1-8k'],
+    defaultModels: ['step-2-mini', 'step-1v-8k', 'step-2-16k', 'step-1-8k'],
   },
   deepseek: {
     displayName: 'DeepSeek',
@@ -246,10 +247,15 @@ export function discoverProvidersFromEnv(env = process.env) {
  *   1. Auto-discovered environment providers (`<PREFIX>_API_KEY`)
  *   2. Runtime Admin overrides & custom providers stored in `<dataDir>/provider-admin.json`
  *
- * @param {{ dataDir: string, env?: Record<string, string | undefined> }} options
+ * @param {{
+ *   dataDir: string,
+ *   env?: Record<string, string | undefined>,
+ *   kvStore?: { get: (k: string) => Promise<any>, set: (k: string, v: any) => Promise<void> } | null,
+ * }} options
  */
-export function createProviderRegistry({ dataDir, env = process.env }) {
+export function createProviderRegistry({ dataDir, env = process.env, kvStore = null }) {
   const configPath = join(dataDir, 'provider-admin.json');
+  const KV_ADMIN_KEY = 'admin/provider-admin';
 
   /** @type {{
    *   defaultTrunk: { providerId: string, modelId: string } | null,
@@ -269,6 +275,25 @@ export function createProviderRegistry({ dataDir, env = process.env }) {
   async function ensureLoaded() {
     if (loaded) return;
     loaded = true;
+    if (kvStore) {
+      try {
+        const parsed = await kvStore.get(KV_ADMIN_KEY);
+        if (parsed && typeof parsed === 'object') {
+          adminState = {
+            defaultTrunk: parsed.defaultTrunk ?? null,
+            defaultBranch: parsed.defaultBranch ?? null,
+            overrides: parsed.overrides && typeof parsed.overrides === 'object' ? parsed.overrides : {},
+            customProviders:
+              parsed.customProviders && typeof parsed.customProviders === 'object'
+                ? parsed.customProviders
+                : {},
+          };
+          return;
+        }
+      } catch {
+        // Fall through to local file
+      }
+    }
     try {
       const raw = await readFile(configPath, 'utf8');
       const parsed = JSON.parse(raw);
@@ -289,6 +314,9 @@ export function createProviderRegistry({ dataDir, env = process.env }) {
   }
 
   async function persist() {
+    if (kvStore) {
+      await kvStore.set(KV_ADMIN_KEY, adminState);
+    }
     await mkdir(dirname(configPath), { recursive: true });
     const tmpPath = `${configPath}.${Date.now()}.tmp`;
     await writeFile(tmpPath, JSON.stringify(adminState, null, 2), 'utf8');
@@ -666,20 +694,253 @@ export function createProviderRegistry({ dataDir, env = process.env }) {
 }
 
 /**
+ * Fetch available model IDs from any OpenAI-compatible `GET /models` endpoint.
+ *
+ * @param {{
+ *   baseUrl: string,
+ *   apiKey?: string,
+ *   fetchImpl?: typeof fetch,
+ * }} params
+ */
+export async function fetchOpenAiCompatibleModels({ baseUrl, apiKey = '', fetchImpl = fetch }) {
+  const cleanBase = String(baseUrl || '').trim().replace(/\/+$/, '');
+  if (!cleanBase) {
+    return { ok: false, models: [], error: '请先填写 Base URL' };
+  }
+  const startedAt = Date.now();
+  try {
+    /** @type {Record<string, string>} */
+    const headers = { accept: 'application/json' };
+    if (apiKey) headers.authorization = `Bearer ${apiKey}`;
+    const res = await fetchImpl(`${cleanBase}/models`, {
+      method: 'GET',
+      headers,
+      signal: AbortSignal.timeout(12000),
+    });
+    const latencyMs = Date.now() - startedAt;
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      return {
+        ok: false,
+        status: res.status,
+        latencyMs,
+        models: [],
+        error: `HTTP ${res.status}: ${errText.slice(0, 200)}`,
+      };
+    }
+    const json = await res.json().catch(() => ({}));
+    const rawItems = Array.isArray(json?.data)
+      ? json.data
+      : Array.isArray(json?.models)
+        ? json.models
+        : Array.isArray(json)
+          ? json
+          : [];
+    const ids = parseModelList(
+      rawItems
+        .map((item) => (typeof item === 'string' ? item : item?.id || item?.name || ''))
+        .filter(Boolean),
+    );
+    return {
+      ok: true,
+      status: res.status,
+      latencyMs,
+      models: ids,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - startedAt,
+      models: [],
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+/**
+ * Optionally sync an admin-saved provider into Vercel Project Environment Variables
+ * when `VERCEL_TOKEN` and `VERCEL_PROJECT_ID` are configured.
+ *
+ * @param {{
+ *   provider: { id: string, displayName?: string, baseUrl?: string, apiKey?: string, models?: string[] },
+ *   env?: Record<string, string | undefined>,
+ *   fetchImpl?: typeof fetch,
+ * }} params
+ */
+export async function syncProviderToVercelEnv({ provider, env = process.env, fetchImpl = fetch }) {
+  const token = String(env.VERCEL_TOKEN || '').trim();
+  const projectId = String(env.VERCEL_PROJECT_ID || '').trim();
+  const teamId = String(env.VERCEL_TEAM_ID || '').trim();
+  if (!token || !projectId) {
+    return {
+      synced: false,
+      configured: false,
+      reason: '未配置 VERCEL_TOKEN / VERCEL_PROJECT_ID，已保存在管理员本地配置中',
+    };
+  }
+
+  const prefix = String(provider.id || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_]/g, '_');
+  if (!prefix) {
+    return { synced: false, configured: true, reason: '无效的供应商 ID' };
+  }
+
+  const targetEnvs = ['production', 'preview', 'development'];
+  /** @type {Array<{ key: string, value: string, type: 'encrypted' | 'plain' }>} */
+  const vars = [];
+  if (provider.apiKey) vars.push({ key: `${prefix}_API_KEY`, value: provider.apiKey, type: 'encrypted' });
+  if (provider.baseUrl) vars.push({ key: `${prefix}_BASE_URL`, value: provider.baseUrl, type: 'plain' });
+  if (Array.isArray(provider.models) && provider.models.length > 0) {
+    vars.push({ key: `${prefix}_MODELS`, value: provider.models.join(','), type: 'plain' });
+  }
+  if (provider.displayName) {
+    vars.push({ key: `${prefix}_DISPLAY_NAME`, value: provider.displayName, type: 'plain' });
+  }
+
+  const qs = new URLSearchParams({ upsert: 'true' });
+  if (teamId) qs.set('teamId', teamId);
+  const endpoint = `https://api.vercel.com/v10/projects/${encodeURIComponent(projectId)}/env?${qs.toString()}`;
+
+  /** @type {string[]} */
+  const syncedKeys = [];
+  for (const v of vars) {
+    try {
+      const res = await fetchImpl(endpoint, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          key: v.key,
+          value: v.value,
+          type: v.type,
+          target: targetEnvs,
+        }),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        return {
+          synced: false,
+          configured: true,
+          syncedKeys,
+          reason: `Vercel 同步 ${v.key} 失败（HTTP ${res.status}）：${errText.slice(0, 140)}`,
+        };
+      }
+      syncedKeys.push(v.key);
+    } catch (err) {
+      return {
+        synced: false,
+        configured: true,
+        syncedKeys,
+        reason: `Vercel 同步请求失败：${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+
+  return {
+    synced: true,
+    configured: true,
+    syncedKeys,
+  };
+}
+
+/**
+ * Test connectivity against any OpenAI-compatible `/chat/completions` endpoint.
+ *
+ * @param {{
+ *   baseUrl: string,
+ *   apiKey: string,
+ *   modelId: string,
+ *   providerId?: string,
+ *   fetchImpl?: typeof fetch,
+ * }} params
+ */
+export async function testOpenAiCompatibleEndpoint({
+  baseUrl,
+  apiKey,
+  modelId,
+  providerId = 'custom',
+  fetchImpl = fetch,
+}) {
+  const startedAt = Date.now();
+  try {
+    const res = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: modelId,
+        messages: [{ role: 'user', content: 'Reply with OK only.' }],
+        max_tokens: 16,
+        stream: false,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const latencyMs = Date.now() - startedAt;
+    if (!res.ok) {
+      const recovery = describeTokenDanceRecovery(res.headers.get('tokendance-recovery-action'));
+      const errText = await res.text().catch(() => '');
+      return {
+        ok: false,
+        status: res.status,
+        latencyMs,
+        providerId,
+        modelId,
+        code: recovery?.code || `HTTP_${res.status}`,
+        error: recovery?.message || `HTTP ${res.status}: ${errText.slice(0, 240)}`,
+      };
+    }
+    const data = await res.json();
+    const reply = data?.choices?.[0]?.message?.content ?? '';
+    return {
+      ok: true,
+      status: res.status,
+      latencyMs,
+      providerId,
+      modelId,
+      reply: String(reply).trim().slice(0, 80),
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - startedAt,
+      providerId,
+      modelId,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+/**
  * Stream a chat completion from any OpenAI-compatible `/chat/completions` endpoint.
  *
  * @param {{
  *   baseUrl: string,
  *   apiKey: string,
  *   modelId: string,
- *   messages: Array<{ role: 'system' | 'user' | 'assistant', content: string }>,
+ *   messages: Array<{ role: 'system' | 'user' | 'assistant', content: string | Array<any> }>,
  *   signal?: AbortSignal,
+ *   fetchImpl?: typeof fetch,
  *   onDelta: (text: string) => void
  * }} params
  */
-export async function streamOpenAiCompatible({ baseUrl, apiKey, modelId, messages, signal, onDelta }) {
+export async function streamOpenAiCompatible({
+  baseUrl,
+  apiKey,
+  modelId,
+  messages,
+  signal,
+  fetchImpl = fetch,
+  onDelta,
+}) {
   const endpoint = `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
-  const res = await fetch(endpoint, {
+  const res = await fetchImpl(endpoint, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -694,10 +955,21 @@ export async function streamOpenAiCompatible({ baseUrl, apiKey, modelId, message
   });
 
   if (!res.ok || !res.body) {
+    const recoveryAction = res.headers.get('tokendance-recovery-action');
+    const recovery = describeTokenDanceRecovery(recoveryAction);
     const errBody = await res.text().catch(() => '');
-    const err = new Error(`模型接口返回 HTTP ${res.status}${errBody ? `: ${errBody.slice(0, 240)}` : ''}`);
+    const err = new Error(
+      recovery?.message ||
+        `模型接口返回 HTTP ${res.status}${errBody ? `: ${errBody.slice(0, 240)}` : ''}`,
+    );
     // @ts-ignore
     err.status = res.status;
+    if (recovery) {
+      // @ts-ignore
+      err.code = recovery.code;
+      // @ts-ignore
+      err.recoveryAction = recoveryAction;
+    }
     throw err;
   }
 

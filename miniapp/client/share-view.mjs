@@ -5,6 +5,7 @@
  * 只读页面：读取 `/api/cases/:code` 的快照，按「主线脊柱 + 旁路追问」重排成可扫描的案例长页。
  * 不加载画布交互层（无套索、无提问），因此分享链接可以在任何浏览器里打开展示。
  */
+import { hydrateIntelligentUi } from './intelligent-ui.mjs';
 import { escapeHtml, renderAnswerHtml } from './kp-parser.mjs';
 
 const els = {
@@ -73,6 +74,14 @@ function formatTime(ms) {
   const d = new Date(ms);
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function renderAttachmentChips(node) {
+  const list = Array.isArray(node?.attachments) ? node.attachments : [];
+  if (list.length === 0) return '';
+  return `<div class="qf-att-chips">${list
+    .map((a) => `<span class="qf-att-chip">${a.kind === 'image' ? '🖼' : '📄'} ${escapeHtml(a.name || '附件')}</span>`)
+    .join('')}</div>`;
 }
 
 /**
@@ -188,7 +197,7 @@ function render(payload) {
             <span class="qf-badge trunk-idx">主线 ${String(i + 1).padStart(2, '0')}</span>
             ${merged > 0 ? `<span class="qf-badge merge-tag">⎇ 已从 ${merged} 个小段${t.mergeMode === 'raw' ? '原文并入' : 'Squash 并入'}</span>` : ''}
           </div>
-          <div class="qf-case-question">${escapeHtml(t.question || '')}</div>
+          <div class="qf-case-question">${renderAttachmentChips(t)}${escapeHtml(t.question || '')}</div>
           <div class="qf-case-answer">${answerHtml(t)}</div>
         </article>
         ${buildBranchForest(nodes, t.id)}
@@ -196,6 +205,11 @@ function render(payload) {
     `;
     })
     .join('');
+
+  hydrateIntelligentUi(els.body, {
+    theme: snapshot.cover?.theme === 'marker' ? 'marker' : 'blueprint',
+    interactive: false,
+  });
 }
 
 function renderError(code) {

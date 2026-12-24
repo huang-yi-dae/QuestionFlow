@@ -9,16 +9,17 @@
 
 | 前端可视区域 | HTML 位置 (`miniapp/client/index.html`) | 核心前端逻辑 (`miniapp/client/app.mjs` 等) | 对应后端路由 (`miniapp/node/server.mjs`) |
 |---|---|---|---|
-| **顶栏左区**：侧栏折叠、画布标题、改名、主线/小段计数、分享按钮 | `.qf-topbar-left` (`#btnToggleSidebar`, `#boardTitleText`, `#btnRenameBoard`, `#statsSummary`, `#btnShareBoard`) | `renderSidebarBoards`、`openShareModal`、`bindEvents` | `PATCH /api/boards/:id`、`POST /api/boards/:id/share` |
-| **顶栏中区**：视图切换（拓扑/星图/多栏）、横竖排、主题（制图/硬边）、指针模式、缩放/聚焦 | `.qf-topbar-center` (`#viewCanvas`, `#viewRadial`, `#viewColumns`, `#dirVertical`, `#dirHorizontal`, `#skinBlueprint`, `#skinMarker`, `#toolPan`, `#toolLasso`, `#btnZoomIn/Out/Reset`, `#btnFocusTrunk`) | `syncModeControls`、`applyLayoutAndEdges`、`zoomAroundScreenPoint`、`panToWorldBox` | `PATCH /api/boards/:id`（持久化 `viewMode` / `trunkDirection` / `theme` / `viewport`） |
-| **顶栏右区**：主线模型 / 小段模型下拉框、推入主会话按钮 | `.qf-topbar-right` (`#selectTrunkModel`, `#selectBranchModel`, `#btnPushToHost`) | `renderModelSelects`、`encodeModelKey` / `decodeModelKey` | `GET /api/models`、`GET /api/bootstrap`、`PATCH /api/boards/:id` |
-| **左侧边栏**：新建画布/示例、我的画布列表、我的案例列表、操作速查 | `.qf-sidebar` (`#btnNewBoard`, `#btnNewStarterBoard`, `#boardList`, `#caseList`) | `renderSidebarBoards`、`switchBoard`、`loadCases`、`renderCaseList` | `GET/POST/DELETE /api/boards`、`GET /api/cases`、`POST /api/cases/:code/import` |
+| **顶栏左区**：画布标题（点击原地行内改名）、主线/小段计数、分享按钮 | `.qf-topbar-left` (`#boardTitleText`, `#boardTitleInput`, `#statsSummary`, `#btnShareBoard`) | `renderSidebarBoards`、`startInlineRename`、`openShareModal`、`bindEvents` | `PATCH /api/boards/:id`、`POST /api/boards/:id/share` |
+| **顶栏中区**：视图切换（拓扑/星图）、聚焦主线 | `.qf-topbar-center` (`#viewCanvas`, `#viewRadial`, `#btnFocusTrunk`) | `syncModeControls`、`applyLayoutAndEdges`、`panToWorldBox` | `PATCH /api/boards/:id`（持久化 `viewMode` / `viewport`） |
+| **顶栏右区**：统一模型下拉框（主线与小段始终共用）、Web 额度与 API 接入胶囊、登录/账号按钮、推入主会话按钮 | `.qf-topbar-right` (`#selectTrunkModel`, `#btnModelHub`, `#btnOpenAuth`, `#btnUserMenu`, `#btnPushToHost`) | `renderModelSelects`、`renderWebRuntimeControls`、`openAuthModal`、`openApiConfigModal` | `GET /api/runtime`、`GET /api/account/status`、`GET /api/models`、`PATCH /api/boards/:id` |
+| **左侧极简快捷轨 & 历史抽屉** | `#quickRail`（默认竖排显示三图标：`#btnRailNew`, `#btnRailHistory`, `#btnRailSettings`）、`#sidebarBackdrop`、`.qf-sidebar`（`#btnNewBoard`, `#btnNewStarterBoard`, `#boardList`, `#caseList`） | `setHistoryDrawerOpen`、`openSettingsModal`、`renderSidebarBoards`、`switchBoard`、`loadCases` | `GET/POST/DELETE /api/boards`、`GET /api/cases`、`POST /api/cases/:code/import` |
 | **无限画布视口 & 世界舞台**：主线引导头、SVG 连线、节点卡片层 | `#viewport` → `#worldStage` (`#spineHeader`, `#edgesSvg`, `#edgesGroup`, `#nodesLayer`) | `reconcileBoardDom`、`updateCardElement`、`patchSingleCardAnswer`、`applyLayoutAndEdges`；布局计算在 `miniapp/client/canvas-layout-lasso.mjs` | `GET /api/events?boardId=...` (SSE)、`DELETE /api/boards/:id/nodes/:nodeId` |
-| **卡片内 `<kp>` 考点高亮与流式正文** | 动态渲染于 `#nodesLayer` 内卡片正文 | `miniapp/client/kp-parser.mjs` + `app.mjs` (`patchSingleCardAnswer`, `getBranchedKeypointsMap`, `submitBranchFork`) | `POST /api/boards/:id/ask` (`kind: 'branch'`) |
-| **主线末尾提问框** | `#trunkComposer` (`#trunkForm`, `#trunkQuestionInput`, `#composerModeBadge`, `#composerMergePreview`) | `submitTrunkTurn`、`syncMergeUiAndComposer` | `POST /api/boards/:id/ask` (`kind: 'trunk'`) |
+| **卡片内 `<kp>` 考点高亮与 Intelligent UI 交互组件** | 动态渲染于 `#nodesLayer` 内卡片正文；全屏预览弹窗 `#widgetExpandModal` | `miniapp/client/kp-parser.mjs`、`miniapp/client/intelligent-ui.mjs` + `app.mjs` (`patchSingleCardAnswer`, `hydrateCardIntelligentUi`) | `POST /api/boards/:id/ask`（`intelligentUi`）、`GET /intelligent-ui.mjs` |
+| **主线末尾提问框 & 附件上传栏** | `#trunkComposer` (`#trunkForm`, `#trunkQuestionInput`, `#btnToggleIntelligentUi`, `#btnAttachFile`, `#trunkFileInput`, `#trunkAttachmentsBar`) | `submitTrunkTurn`、`handleFilesUpload`、`renderComposerAttachments` | `POST /api/attachments`、`GET /api/attachments/:attId`、`POST /api/boards/:id/ask` (`attachmentIds`) |
 | **手绘套索层 & 浮动合并坞站** | `#lassoOverlay` (`#lassoPolygon`)、`#mergeDock` (`#btnMergeModeSquash`, `#btnMergeModeRaw`, `#mergeChipsList`, `#mergeDockForm`) | `canvas-layout-lasso.mjs`（多边形命中检测）+ `app.mjs` (`syncMergeUiAndComposer`, `bindEvents`) | `POST /api/boards/:id/ask` (`mergedFromIds`, `mergeMode: 'squash' \| 'raw'`) |
 | **多栏目录视图（三栏级联）** | `#columnsShell` (`#colTrunkList`, `#colL1List`, `#colL2List`) | `app.mjs` (`renderColumnsView`) | 复用当前 `board` 状态 |
 | **分享弹窗 & 独立案例展示页** | `#shareModal` (`index.html`)；独立页在 `miniapp/client/share.html` + `miniapp/client/share-view.mjs`（规范路径 `/s/:code`，长别名 `/share/:code`，两者同一个壳） | `publishShare`、`renderShareModal`、`share-view.mjs` 的 `render` / `buildBranchForest` | `POST /api/boards/:id/share`、`GET /api/cases/:code(?view=1)`、`POST /api/cases/:code/import`、`DELETE /api/shares/:code` |
+| **主页设置弹窗、新手引导动画、10s 撤回提示条 & Web 登录/额度/API 接入弹窗** | `#settingsModal`（含 `#btnReplayOnboarding`）、`#onboardingOverlay`、`#undoToast`、`#authModal`、`#quotaModal`、`#apiConfigModal` | `onboarding.mjs` (`createOnboardingController`)、`web-account-ui.mjs` (`createWebAccountController`)、`app.mjs` (`openSettingsModal`, `showUndoToast`) | `POST /api/auth/*`、`GET /auth/tokendance/*`、`GET/POST/DELETE /api/user/providers*` |
 | **重命名弹窗 & Toast 通知** | `#renameModal`、`#toastBanner` | `showToast`、`bindEvents` | `PATCH /api/boards/:id` |
 
 ---
@@ -27,13 +28,21 @@
 
 | 领域 / 能力 | 核心文件 | 关键导出 / 职责 |
 |---|---|---|
-| **共享 HTTP & SSE 路由** | `miniapp/node/server.mjs` | `start(context)`：托管静态前端、SSE 推送、Board CRUD、提问/重试/取消、分享接口 |
+| **共享 HTTP & SSE 路由** | `miniapp/node/server.mjs` | `start(context)`：静态前端内存 Gzip + Weak ETag (`304`) 缓存、SSE 推送、Board CRUD、附件上传、提问/重试/取消、分享接口 |
+| **前端新手引导模块** | `miniapp/client/onboarding.mjs` | `createOnboardingController`：4 步聚光灯引导、4 套循环 SVG 微动效、`localStorage` 防重复与窗口自适应 |
+| **前端 Web 账号/额度/API 接入模块** | `miniapp/client/web-account-ui.mjs` | `createWebAccountController`：登录/注册、20 次额度弹窗、TokenDance OAuth 联动、自定义 OpenAI API 表单与测试 |
+| **Web 网关 HTTP/Demo 辅助模块** | `scripts/web-http-helpers.mjs` | `findFreePort`、`buildDemoReply`、`checkAdminAuth`、`renderOAuthCallbackHtml`、`readJsonBody`、`sendJson` |
 | **模型回合调度与流式落盘** | `miniapp/node/turn-runner.mjs` | `createTurnRunner`：Squash 前置提炼、流式防抖落盘、权限/问卷中断恢复、错误中文翻译 |
 | **上下文编译与隔离** | `miniapp/node/context-compiler.mjs` | `compileTurnPlan`、`extractKeypointsFromText`：主线纯净编译、旁路独立上下文、孤立孙节点面包屑 |
 | **画布持久化存储** | `miniapp/node/store.mjs` | `createBoardStore`：原子写入画布 JSON、管理 activeBoard 与 starter 模板 |
-| **分享码与案例库** | `miniapp/node/share.mjs` | HMAC-SHA256 幂等分享码派生、案例快照发布/导入/取消 |
+| **分享码与案例库** | `miniapp/node/share.mjs` | HMAC-SHA256 幂等分享码派生、案例快照发布/导入/取消（自动脱敏大附件） |
+| **零依赖附件存储与文档提取** | `miniapp/node/attachments.mjs` | `createAttachmentStore`：图片/文本/PDF/DOCX/PPTX/XLSX 校验、零依赖 ZIP+XML 与 PDF 文本提取、按账号隔离持久化 |
+| **前端 Intelligent UI 组件与沙箱引擎** | `miniapp/client/intelligent-ui.mjs` | `renderDeclarativeUiBlock`、`renderSandboxedWidgetBlock`、`hydrateIntelligentUi`（`quiz`/`compare`/`steps`/`chart` 与 `sandbox="allow-scripts"` 桥接） |
+| **供应商多模态与 Files API 适配** | `scripts/provider-attachments.mjs` | DeepSeek `/files`、StepFun `file-extract`、OpenAI `image_url` 多模态消息编译与本地降级兜底 |
 | **多模型环境变量自动发现与持久化** | `scripts/provider-registry.mjs` | `loadDotEnvFile`、`discoverProvidersFromEnv`、`createProviderRegistry`、`streamOpenAiCompatible` |
-| **独立可部署 Web 网关** | `scripts/web-server.mjs` | `startWebServer`：挂载 `/healthz`、`/admin`、`/admin/api/*`，并透明反代 `/board`、`/s/:code`、`/share/:code`、案例静态资源与 SSE |
+| **独立可部署 Web 网关** | `scripts/web-server.mjs` | `startWebServer`：挂载 `/healthz`、`/admin`、`/api/runtime`、`/api/auth/*`、`/auth/tokendance/*`、`/api/user/providers*`，配额预检/扣次并签名透传 `actorId` 反代核心与 SSE |
+| **Web 轻量账号与密钥保险箱** | `scripts/user-store.mjs` | `createUserStore`：`scrypt` 密码哈希、HttpOnly 会话、AES-256-GCM 密钥加解密、20 次免费额度原子账本、多组自定义 API 管理 |
+| **TokenDance PKCE 授权与模型同步** | `scripts/tokendance-oauth.mjs` | `createTokenDanceOAuth`：S256 PKCE 生成与防重放事务、授权码换 Key、`gateway/v1/models` 目录缓存 |
 | **后台模型管理页面** | `scripts/admin-ui.html` | `/admin` 单页管理台：查看 ENV 自动发现、切换默认主线/小段模型、增改供应商、测试连通性 |
 | **本地预览入口** | `scripts/standalone-dev.mjs` | 调用 `startWebServer({ host: '127.0.0.1' })` 启动本地工作台 |
 
@@ -45,3 +54,9 @@
 |---|---|
 | `test/question-flow.test.mjs` | MiniApp manifest 校验、`kp-parser`、`context-compiler`、`canvas-layout-lasso`（含星图）、`server.mjs` 端到端 |
 | `test/provider-registry.test.mjs` | `.env` 解析、`<PREFIX>_API_KEY` 自动发现、StepFun 默认优先级、后台配置持久化、`/admin` 鉴权与 `/healthz` |
+| `test/share.test.mjs` | HMAC 分享码确定性派生、快照脱敏与幂等发布、案例导入克隆、跨账号撤销拦截、`/s/:code` & `/share/:code` 代理、DOM ID 契约 |
+| `test/web-auth-quota-byok.test.mjs` | Web 轻量账号注册/登录、20 次免费额度精准扣次与 `402` 拦截、TokenDance S256 PKCE 模拟闭环与恢复头、自定义 API、账号画布隔离、Host 模式零回归 |
+| `test/intelligent-ui-attachments.test.mjs` | Intelligent UI 流式零源码泄露、声明式组件与无同源沙箱隔离、附件零依赖解析与 StepFun/DeepSeek 多模态适配、极简侧栏与设置弹窗 DOM 契约 |
+| `scripts/neon-kv.mjs` | 零依赖 Neon Serverless HTTP SQL 持久化适配器（`qf_kv_store` 表、`get/set/del/list/ping`），供 Web 账号、后台配置、画布与分享库共用 |
+| `api/index.mjs`、`vercel.json` | Vercel Serverless 统一入口（复用 `createWebHandler()` 暖实例，全路径重写与 `includeFiles` 打包 `miniapp/**` + `scripts/**`） |
+| `test/neon-vercel.test.mjs` | Neon HTTP SQL 适配器、无依赖 KV 持久化、`/healthz?db=1` 与 Serverless `awaitTurnCompletion` 契约测试 |

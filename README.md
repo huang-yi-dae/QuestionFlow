@@ -18,22 +18,21 @@
 
 ## 核心特性
 
-- **主线划考点**：AI 主线回复自动高亮核心考点（`<kp>`），点击任意考点即可派生旁路追问小节点（支持多级孙节点）。
-- **左键平移、右键套索合并**：默认左键拖动平移画布与点击考点；按住**右键拖动**手绘套索圈选多个小节点，支持 `Squash 精简提炼` 或 `原文完整拼接` 并回主线。
-- **纯净继续主线**：不圈选旁路小节点直接提问，则自动忽略枝节问答，保持主线干净。
-- **双纯亮色主题**：`制图`（方向二：冷瓷白十字网格 + 钴蓝/琥珀母线）与 `硬边`（方向三：石板蓝格 + 硬投影便利贴 + 柠檬黄考点）。
-- **三种交互视图与横竖排切换**：
-  - `拓扑`：无限二维分支画布，支持**竖排 / 横排**主线切换。
-  - `星图`：同心圆知识星图——**新增一环追问永远位于主轴最右侧，旧追问自动向左推移**。
-  - `多栏`：三栏级联目录（主线 / 一级追问 / 二级深挖），无需缩放即可高速扫读。
-- **同步宿主双模型**：读取 MiniMax Code 宿主模型列表，支持为主线与旁路小段分别选择模型。
-- **保存并分享（唯一分享码）**：点顶栏「分享」即保存并发布，分享码由 `HMAC(账号密钥, 账号 ID + 画布 ID)` 派生（`QF-XXXX-XXXX-XXXX`）——同一份画布反复分享永远是同一个码，只会刷新快照。
-- **案例阅读页与导入闭环**：`/s/<code>`（长别名 `/share/<code>`）是只读案例长页（主线脊柱 + 旁路追问森林 + 考点标签），可一键「导入到我的画布」克隆成可继续对话的新画布；侧栏「我的案例」管理已发布的案例。独立 Web 部署（`scripts/web-server.mjs`）与 Mini App 共用同一 `dataDir`，同一条分享码在三端指向同一份案例。
+- **主线划考点 & Intelligent UI 混合双层生成**：AI 回复自动高亮核心考点（`<kp>`），点击任意考点或卡片右侧「追问」即可派生隔离旁路小节点；默认开启按需触发的 **Intelligent UI**（原生声明式自测题/对比矩阵/步骤演进/图表 + 无同源权限隔离沙箱交互演示，支持组件内一键派生旁路追问）。
+- **多模态与文档附件上传（对齐 StepFun / DeepSeek）**：支持点击选择、拖拽与 `Ctrl+V` 粘贴截图，支持图片（PNG/JPG/GIF/WebP）、富文档（PDF/DOCX/PPTX/XLSX）与常见文本/代码；Web 端自动适配 OpenAI `image_url` 及 DeepSeek `/files`、StepFun `file-extract`，并内置零依赖本地 ZIP+XML / PDF 文本提取兜底。
+- **左键平移、右键套索合并**：默认左键拖动平移画布；按住**右键拖动**手绘套索圈选多个小节点，支持 `Squash 精简提炼` 或 `原文完整拼接` 并回主线；不圈选直接发问则保持主线纯净。
+- **极简左侧悬浮轨 & 10 秒撤回 & 新手引导**：历史侧栏默认收起，左侧垂直居中仅保留「新建 `Alt+N` / 消息 `Alt+H` / 设置 `Alt+,`」三图标浮条；切换视图/横竖排支持类 Gmail 的 10 秒倒计时一键撤回；首次访问自动播放 4 步聚光灯微动效新手引导（可在设置中随时重播）。
+- **双纯亮色主题 & 三视图**：`制图` / `硬边` 纯亮色皮肤，`拓扑`（竖排/横排）/ `星图` / `多栏` 三视图切换。
+- **双模共存（MiniMax Code 宿主 + Web 多模型/额度/BYOK）**：
+  - **MiniMax Code 宿主模式**：直接复用宿主 `context.agent` 模型与额度，零登录弹窗、零额度限制、根 `package.json` 纯净零依赖。
+  - **Web 独立部署模式**：零依赖轻量账号（`scrypt` + HttpOnly Cookie），新账号默认赠送 **20 次** 站点默认模型免费对话（失败/取消/Squash 提炼不扣次）；额度用尽弹出升级占位 / **TokenDance S256 PKCE 一键授权** / **自定义 OpenAI 兼容 API**（AES-256-GCM 服务端加密存储）；内置 `/admin` 管理台支持 `<PREFIX>_API_KEY` 自动发现、一键自动拉取 `/models` 及可选 Vercel 环境变量同步。
+- **保存并分享（唯一分享码）**：点顶栏「分享」即保存并发布，分享码由 `HMAC(账号密钥, 账号 ID + 画布 ID)` 派生（`QF-XXXX-XXXX-XXXX`），`/s/<code>`（长别名 `/share/<code>`）只读阅读页同步支持 Intelligent UI 交互组件并自动脱敏大附件。
 
-## 分享与案例库
+## 设计规范与知识库
 
-- 设计说明（编码推导、存储布局、接口、脱敏规则、验收）：[`docs/05-Share-and-Case-Library.md`](./docs/05-Share-and-Case-Library.md)
-- 增长打法参考（为什么这么做）：[`docs/04-Higgsfield-Growth-Playbook.md`](./docs/04-Higgsfield-Growth-Playbook.md)
+- 主设计文档（Design Source of Truth）：[`design.md`](./design.md)（专项规范见 [`docs/design/`](./docs/design/)）
+- 项目知识库与代码映射：[`docs/knowledge/README.md`](./docs/knowledge/README.md)
+- 分享与案例库设计：[`docs/05-Share-and-Case-Library.md`](./docs/05-Share-and-Case-Library.md)（增长打法参考：[`docs/04-Higgsfield-Growth-Playbook.md`](./docs/04-Higgsfield-Growth-Playbook.md)）
 
 ## 单仓库多端部署形态
 
@@ -43,17 +42,21 @@
 |---|---|---|
 | **MiniMax Code Mini App** | 根目录 `package.json` + `.minimax-plugin/plugin.json` + `miniapp/` | 严格保持根 `package.json` 纯净零依赖，直接复用宿主模型 |
 | **Windows 桌面 `.exe`** | `scripts/build-exe.ps1` → `dist/QuestionFlow.exe` | 零黑框原生托盘启动器，双击即拉起本地服务并以独立桌面窗口模式打开，右键托盘可完整退出 |
-| **独立前后端 / Web UI** | `node scripts/standalone-dev.mjs` | 启动于 `http://127.0.0.1:4320/board`，支持环境变量接入 OpenAI 兼容接口或内置演示导师 |
+| **本地独立预览** | `node scripts/standalone-dev.mjs` | 监听 `http://127.0.0.1:4320/board`，自动读取 `.env` 中 `<PREFIX>_API_KEY`（未配置则走内置演示导师），`/admin` 管理模型 |
+| **公网 Web 部署** | `node scripts/web-server.mjs` · `Dockerfile` · `render.yaml` | 监听 `0.0.0.0:$PORT`，含 `/healthz` 健康检查与 `ADMIN_TOKEN` 保护的 `/admin` 后台；详见 [`.env.example`](./.env.example) |
 | **DSH 插件** | `adapters/dsh/`（`cordis.patch.yml`、`index.js`、`client.js`） | 通过 `ctx.llm` / `ctx.sessions` / `ctx.webServer` 挂载同源 `/dsh-question-flow/board`，数据隔离于 `~/.dsh/dsh-question-flow/` |
 
 ## 本地预览与测试
 
 ```bash
-# 运行核心布局、套索、上下文编译、生命周期与分享/案例库测试
-node --test test/question-flow.test.mjs test/share.test.mjs
+# 运行全部单元测试（布局、套索、上下文编译、多模型网关、分享/案例库）
+node --test test/*.test.mjs
 
-# 启动独立浏览器预览（数据自动存于系统临时目录）
+# 启动独立浏览器预览（复制 .env.example 为 .env 填入 STEPFUN_API_KEY 等即可直连）
 node scripts/standalone-dev.mjs
+
+# 生产 / 容器 Web 服务启动
+node scripts/web-server.mjs
 
 # 编译 Windows 桌面启动器 EXE（输出 dist/QuestionFlow.exe）
 pwsh -File scripts/build-exe.ps1

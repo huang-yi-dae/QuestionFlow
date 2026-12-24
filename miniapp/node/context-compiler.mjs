@@ -24,8 +24,22 @@ export const TUTOR_SYSTEM_GUARDRAIL = [
   '3. 当前是纯知识讲解与答疑回合：除非用户明确要求检查本地代码文件，否则**请勿调用任何文件读写、Shell 终端或浏览器工具**，直接基于知识作答。',
 ].join('\n');
 
+export const INTELLIGENT_UI_GUIDANCE = [
+  '【Intelligent UI 交互组件协议（按需触发，克制精炼）】',
+  '普通概念问答请直接用清晰 Markdown + `<kp>` 考点作答。仅当内容确实适合对比、分步演进、随堂自测或交互演示时，在正文中按需嵌入以下任一种代码块：',
+  '1) 原生声明式组件 ` ```qf-ui `（合法 JSON，零额外脚本，适合高频学习结构）：',
+  '   - 分步演进：`{"type":"steps","title":"...","steps":[{"title":"...","tag":"...","summary":"..."}]}`',
+  '   - 概念对比：`{"type":"compare","title":"...","columns":["维度","A","B"],"rows":[["复杂度","O(n)","O(log n)"]],"note":"..."}`',
+  '   - 随堂自测：`{"type":"quiz","title":"...","question":"...","options":[{"id":"A","text":"...","correct":true},{"id":"B","text":"..."}],"explanation":"..."}`',
+  '   - 指标对比图：`{"type":"chart","title":"...","unit":"ms","items":[{"label":"方案A","value":12},{"label":"方案B","value":45}]}`',
+  '2) 自由交互演示 ` ```qf-widget `（仅在需要滑块模拟器、算法动画、状态机/公式交互可视化时使用）：输出自包含纯亮色 HTML/CSS/SVG/JS（禁止外链 CDN，可使用 CSS 变量 `var(--qf-indigo)` / `var(--qf-border)`，可调用 `window.qfBridge.askBranch({topic,question})` 派生旁路追问）。',
+].join('\n');
+
 const KP_BRIEF_REMINDER =
   '（提示：请在讲解中继续用 `<kp>核心概念</kp>` 划出本轮 2～5 个关键考点词，勿放在代码块内，无需调用本地文件/终端工具。）';
+
+const IUI_BRIEF_REMINDER =
+  '（若本轮适合对比/分步演进/自测或交互演示，可按需附带 1 个 `qf-ui` JSON 或 `qf-widget` 自包含 HTML 交互块。）';
 
 /**
  * Extract deduplicated `<kp>...</kp>` terms from an assistant answer.
@@ -223,13 +237,17 @@ export function buildSquashPrepassPrompt(mergedItems) {
  *   anchorKeypoint?: string | null,
  *   mergedFromIds?: string[],
  *   mergeMode?: 'raw' | 'squash' | null,
- *   excludeNodeId?: string | null
+ *   excludeNodeId?: string | null,
+ *   intelligentUi?: boolean,
+ *   attachmentsTextBlock?: string | null,
  * }} input
  */
 export function compileTurnPlan(board, input) {
   const nodes = (board.nodes || []).filter((n) => n.id !== input.excludeNodeId);
   const viewBoard = { ...board, nodes };
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  const enableIui = input.intelligentUi !== false;
+  const attBlock = input.attachmentsTextBlock ? String(input.attachmentsTextBlock).trim() : '';
 
   if (input.kind === 'trunk') {
     const priorTrunks = getTrunkChain(viewBoard).filter((n) => n.status === 'finished' || n.answerRaw);
@@ -252,6 +270,9 @@ export function compileTurnPlan(board, input) {
       const parts = [];
       if (!hasLiveMainSession) {
         parts.push(TUTOR_SYSTEM_GUARDRAIL);
+        if (enableIui) {
+          parts.push(INTELLIGENT_UI_GUIDANCE);
+        }
         if (priorTrunks.length > 0) {
           parts.push('<trunk_history>');
           priorTrunks.forEach((t, i) => {
@@ -267,7 +288,16 @@ export function compileTurnPlan(board, input) {
         parts.push(mergeBlock);
       }
 
-      parts.push(hasLiveMainSession ? `${input.question.trim()}\n\n${KP_BRIEF_REMINDER}` : `【当前主线提问】：${input.question.trim()}`);
+      if (attBlock) {
+        parts.push(attBlock);
+      }
+
+      const reminder = enableIui ? `${KP_BRIEF_REMINDER}\n${IUI_BRIEF_REMINDER}` : KP_BRIEF_REMINDER;
+      parts.push(
+        hasLiveMainSession
+          ? `${input.question.trim()}\n\n${reminder}`
+          : `【当前主线提问】：${input.question.trim()}`,
+      );
       return parts.join('\n\n');
     };
 
@@ -315,7 +345,8 @@ export function compileTurnPlan(board, input) {
   const buildFinalBranchPrompt = () => {
     if (canContinueBranchSession) {
       const anchorLine = anchorKeypoint ? `[聚焦子考点：「${anchorKeypoint}」]\n` : '';
-      return `${anchorLine}${input.question.trim()}\n\n（请针对这个追问简明扼要地解答，可用 \`<kp>关键词</kp>\` 标出 1～3 个核心术语，无需调用工具。）`;
+      const attPrefix = attBlock ? `${attBlock}\n\n` : '';
+      return `${attPrefix}${anchorLine}${input.question.trim()}\n\n（请针对这个追问简明扼要地解答，可用 \`<kp>关键词</kp>\` 标出 1～3 个核心术语，无需调用工具。）`;
     }
 
     // Fresh isolated branch session: pack Trunk history up to `trunkRootId` + ancestor branch chain
@@ -326,6 +357,11 @@ export function compileTurnPlan(board, input) {
       TUTOR_SYSTEM_GUARDRAIL,
       '你现在位于主线旁侧的【局部追问小节点】中：只针对用户当前这一个具体小问题做精准、紧凑的扫盲或深挖（建议 100～350 字讲透，必要时配简短示例，并用 `<kp>术语</kp>` 标出 1～3 个核心概念以便继续追问）。你的回答不会污染主线进度。',
     ];
+    if (enableIui) {
+      parts.push(
+        '（若该局部问题非常适合用紧凑对比/小自测/微型演示说明，可使用 1 个简短 `qf-ui` 块，避免在 344px 窄卡内输出过重的大块界面。）',
+      );
+    }
 
     if (trunksUpToRoot.length > 0) {
       parts.push('<main_trunk_context>');
@@ -348,6 +384,9 @@ export function compileTurnPlan(board, input) {
       parts.push('</branch_chain_context>');
     }
 
+    if (attBlock) {
+      parts.push(attBlock);
+    }
     if (anchorKeypoint) {
       parts.push(`【当前锚定考点】：「${anchorKeypoint}」`);
     }

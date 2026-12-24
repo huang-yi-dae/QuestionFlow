@@ -9,7 +9,10 @@ import {
   normalizeViewMode,
   screenToWorld,
 } from './canvas-layout-lasso.mjs';
+import { buildSandboxedWidgetSrcdoc, hydrateIntelligentUi } from './intelligent-ui.mjs';
 import { escapeHtml, renderAnswerHtml } from './kp-parser.mjs';
+import { createOnboardingController } from './onboarding.mjs';
+import { createWebAccountController } from './web-account-ui.mjs';
 
 /** @typedef {import('./client-api.js').MiniAppClientAPI} MiniAppClientAPI */
 
@@ -55,7 +58,10 @@ const state = {
   measuredHeights: new Map(),
   /** @type {ReturnType<typeof computeBoardLayout> | null} */
   layout: null,
-  sidebarOpen: true,
+  sidebarOpen: false,
+  intelligentUi: true,
+  /** @type {Array<{ id: string, name: string, kind: string, mimeType: string, sizeBytes: number, previewUrl: string }>} */
+  pendingAttachments: [],
   spacePressed: false,
   /** @type {EventSource | null} */
   sse: null,
@@ -63,27 +69,46 @@ const state = {
   cases: [],
   /** @type {any | null} 当前画布的分享结果 */
   share: null,
+  /** @type {any} Web/Host 运行时状态（Host 模式隐藏全部 Web 账号/额度 UI） */
+  runtime: {
+    mode: 'host',
+    authenticated: false,
+    user: null,
+    quota: null,
+    tokendance: null,
+    customProviders: [],
+    freeQuotaLimit: 20,
+    siteDefaultModel: null,
+  },
+  /** @type {'login' | 'register'} */
+  authTab: 'login',
+  /** @type {(() => void) | null} */
+  pendingAfterAuth: null,
   viewportSaveTimer: null,
   toastTimer: null,
+  undoTimer: null,
+  undoTickTimer: null,
+  /** @type {(() => void) | null} */
+  undoAction: null,
+  onboardingActive: false,
+  onboardingStep: 0,
 };
 
 // DOM Elements
 const els = {
   sidebar: /** @type {HTMLElement} */ (document.getElementById('sidebar')),
-  btnToggleSidebar: /** @type {HTMLButtonElement} */ (document.getElementById('btnToggleSidebar')),
+  sidebarBackdrop: /** @type {HTMLElement} */ (document.getElementById('sidebarBackdrop')),
+  btnCloseSidebarDrawer: /** @type {HTMLButtonElement} */ (document.getElementById('btnCloseSidebarDrawer')),
+  quickRail: /** @type {HTMLElement} */ (document.getElementById('quickRail')),
+  btnRailNew: /** @type {HTMLButtonElement} */ (document.getElementById('btnRailNew')),
+  btnRailHistory: /** @type {HTMLButtonElement} */ (document.getElementById('btnRailHistory')),
+  btnRailSettings: /** @type {HTMLButtonElement} */ (document.getElementById('btnRailSettings')),
   boardTitleText: /** @type {HTMLElement} */ (document.getElementById('boardTitleText')),
-  btnRenameBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnRenameBoard')),
+  boardTitleInput: /** @type {HTMLInputElement} */ (document.getElementById('boardTitleInput')),
   statTrunkCount: /** @type {HTMLElement} */ (document.getElementById('statTrunkCount')),
   statBranchCount: /** @type {HTMLElement} */ (document.getElementById('statBranchCount')),
-  toolPan: /** @type {HTMLButtonElement} */ (document.getElementById('toolPan')),
-  toolLasso: /** @type {HTMLButtonElement} */ (document.getElementById('toolLasso')),
   viewCanvas: /** @type {HTMLButtonElement} */ (document.getElementById('viewCanvas')),
   viewRadial: /** @type {HTMLButtonElement} */ (document.getElementById('viewRadial')),
-  viewColumns: /** @type {HTMLButtonElement} */ (document.getElementById('viewColumns')),
-  dirVertical: /** @type {HTMLButtonElement} */ (document.getElementById('dirVertical')),
-  dirHorizontal: /** @type {HTMLButtonElement} */ (document.getElementById('dirHorizontal')),
-  skinBlueprint: /** @type {HTMLButtonElement} */ (document.getElementById('skinBlueprint')),
-  skinMarker: /** @type {HTMLButtonElement} */ (document.getElementById('skinMarker')),
   columnsShell: /** @type {HTMLElement} */ (document.getElementById('columnsShell')),
   colTrunkList: /** @type {HTMLElement} */ (document.getElementById('colTrunkList')),
   colL1List: /** @type {HTMLElement} */ (document.getElementById('colL1List')),
@@ -93,12 +118,11 @@ const els = {
   colL2Count: /** @type {HTMLElement} */ (document.getElementById('colL2Count')),
   colL1Title: /** @type {HTMLElement} */ (document.getElementById('colL1Title')),
   colL2Title: /** @type {HTMLElement} */ (document.getElementById('colL2Title')),
-  btnZoomOut: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomOut')),
-  btnZoomReset: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomReset')),
-  btnZoomIn: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomIn')),
   btnFocusTrunk: /** @type {HTMLButtonElement} */ (document.getElementById('btnFocusTrunk')),
   selectTrunkModel: /** @type {HTMLSelectElement} */ (document.getElementById('selectTrunkModel')),
-  selectBranchModel: /** @type {HTMLSelectElement} */ (document.getElementById('selectBranchModel')),
+  btnModelHub: /** @type {HTMLButtonElement} */ (document.getElementById('btnModelHub')),
+  btnOpenAuth: /** @type {HTMLButtonElement} */ (document.getElementById('btnOpenAuth')),
+  btnUserMenu: /** @type {HTMLButtonElement} */ (document.getElementById('btnUserMenu')),
   btnPushToHost: /** @type {HTMLButtonElement} */ (document.getElementById('btnPushToHost')),
   btnNewBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnNewBoard')),
   btnNewStarterBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnNewStarterBoard')),
@@ -113,6 +137,10 @@ const els = {
   btnSelectLatestBranches: /** @type {HTMLButtonElement} */ (document.getElementById('btnSelectLatestBranches')),
   composerMergePreview: /** @type {HTMLElement} */ (document.getElementById('composerMergePreview')),
   trunkForm: /** @type {HTMLFormElement} */ (document.getElementById('trunkForm')),
+  trunkAttachmentsBar: /** @type {HTMLElement} */ (document.getElementById('trunkAttachmentsBar')),
+  trunkFileInput: /** @type {HTMLInputElement} */ (document.getElementById('trunkFileInput')),
+  btnAttachFile: /** @type {HTMLButtonElement} */ (document.getElementById('btnAttachFile')),
+  btnToggleIntelligentUi: /** @type {HTMLButtonElement} */ (document.getElementById('btnToggleIntelligentUi')),
   trunkQuestionInput: /** @type {HTMLTextAreaElement} */ (document.getElementById('trunkQuestionInput')),
   composerFooterTip: /** @type {HTMLElement} */ (document.getElementById('composerFooterTip')),
   btnSendTrunk: /** @type {HTMLButtonElement} */ (document.getElementById('btnSendTrunk')),
@@ -125,10 +153,6 @@ const els = {
   mergeChipsList: /** @type {HTMLElement} */ (document.getElementById('mergeChipsList')),
   mergeDockForm: /** @type {HTMLFormElement} */ (document.getElementById('mergeDockForm')),
   mergeQuestionInput: /** @type {HTMLInputElement} */ (document.getElementById('mergeQuestionInput')),
-  renameModal: /** @type {HTMLElement} */ (document.getElementById('renameModal')),
-  renameForm: /** @type {HTMLFormElement} */ (document.getElementById('renameForm')),
-  renameInput: /** @type {HTMLInputElement} */ (document.getElementById('renameInput')),
-  btnCancelRename: /** @type {HTMLButtonElement} */ (document.getElementById('btnCancelRename')),
   btnShareBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnShareBoard')),
   shareModal: /** @type {HTMLElement} */ (document.getElementById('shareModal')),
   shareState: /** @type {HTMLElement} */ (document.getElementById('shareState')),
@@ -144,10 +168,126 @@ const els = {
   btnCloseShare: /** @type {HTMLButtonElement} */ (document.getElementById('btnCloseShare')),
   caseList: /** @type {HTMLUListElement} */ (document.getElementById('caseList')),
   caseCount: /** @type {HTMLElement} */ (document.getElementById('caseCount')),
+  // Web Mode Modals (hidden in MiniMax Code Host)
+  authModal: /** @type {HTMLElement} */ (document.getElementById('authModal')),
+  authModalTitle: /** @type {HTMLElement} */ (document.getElementById('authModalTitle')),
+  tabAuthLogin: /** @type {HTMLButtonElement} */ (document.getElementById('tabAuthLogin')),
+  tabAuthRegister: /** @type {HTMLButtonElement} */ (document.getElementById('tabAuthRegister')),
+  authForm: /** @type {HTMLFormElement} */ (document.getElementById('authForm')),
+  authUsernameInput: /** @type {HTMLInputElement} */ (document.getElementById('authUsernameInput')),
+  authPasswordInput: /** @type {HTMLInputElement} */ (document.getElementById('authPasswordInput')),
+  authErrorText: /** @type {HTMLElement} */ (document.getElementById('authErrorText')),
+  btnCancelAuth: /** @type {HTMLButtonElement} */ (document.getElementById('btnCancelAuth')),
+  btnSubmitAuth: /** @type {HTMLButtonElement} */ (document.getElementById('btnSubmitAuth')),
+  quotaModal: /** @type {HTMLElement} */ (document.getElementById('quotaModal')),
+  quotaModalTitle: /** @type {HTMLElement} */ (document.getElementById('quotaModalTitle')),
+  quotaModalDesc: /** @type {HTMLElement} */ (document.getElementById('quotaModalDesc')),
+  btnQuotaUpgrade: /** @type {HTMLButtonElement} */ (document.getElementById('btnQuotaUpgrade')),
+  btnQuotaTokenDance: /** @type {HTMLButtonElement} */ (document.getElementById('btnQuotaTokenDance')),
+  quotaUpgradeNotice: /** @type {HTMLElement} */ (document.getElementById('quotaUpgradeNotice')),
+  btnQuotaCustomApi: /** @type {HTMLButtonElement} */ (document.getElementById('btnQuotaCustomApi')),
+  btnCloseQuota: /** @type {HTMLButtonElement} */ (document.getElementById('btnCloseQuota')),
+  apiConfigModal: /** @type {HTMLElement} */ (document.getElementById('apiConfigModal')),
+  apiConfigModalTitle: /** @type {HTMLElement} */ (document.getElementById('apiConfigModalTitle')),
+  btnCloseApiConfig: /** @type {HTMLButtonElement} */ (document.getElementById('btnCloseApiConfig')),
+  apiQuotaProgressText: /** @type {HTMLElement} */ (document.getElementById('apiQuotaProgressText')),
+  apiQuotaBarFill: /** @type {HTMLElement} */ (document.getElementById('apiQuotaBarFill')),
+  btnUseDefaultModel: /** @type {HTMLButtonElement} */ (document.getElementById('btnUseDefaultModel')),
+  tdStatusBadge: /** @type {HTMLElement} */ (document.getElementById('tdStatusBadge')),
+  tdStatusMeta: /** @type {HTMLElement} */ (document.getElementById('tdStatusMeta')),
+  btnStartTokenDance: /** @type {HTMLButtonElement} */ (document.getElementById('btnStartTokenDance')),
+  btnRefreshTokenDance: /** @type {HTMLButtonElement} */ (document.getElementById('btnRefreshTokenDance')),
+  btnDisconnectTokenDance: /** @type {HTMLButtonElement} */ (document.getElementById('btnDisconnectTokenDance')),
+  tdManualKeyInput: /** @type {HTMLInputElement} */ (document.getElementById('tdManualKeyInput')),
+  btnSaveTdManualKey: /** @type {HTMLButtonElement} */ (document.getElementById('btnSaveTdManualKey')),
+  customProvidersList: /** @type {HTMLUListElement} */ (document.getElementById('customProvidersList')),
+  customProviderForm: /** @type {HTMLFormElement} */ (document.getElementById('customProviderForm')),
+  customProviderIdInput: /** @type {HTMLInputElement} */ (document.getElementById('customProviderIdInput')),
+  customNameInput: /** @type {HTMLInputElement} */ (document.getElementById('customNameInput')),
+  customBaseUrlInput: /** @type {HTMLInputElement} */ (document.getElementById('customBaseUrlInput')),
+  customApiKeyInput: /** @type {HTMLInputElement} */ (document.getElementById('customApiKeyInput')),
+  customModelsInput: /** @type {HTMLInputElement} */ (document.getElementById('customModelsInput')),
+  customTestResult: /** @type {HTMLElement} */ (document.getElementById('customTestResult')),
+  btnTestCustomProvider: /** @type {HTMLButtonElement} */ (document.getElementById('btnTestCustomProvider')),
+  btnResetCustomForm: /** @type {HTMLButtonElement} */ (document.getElementById('btnResetCustomForm')),
+  btnSaveCustomProvider: /** @type {HTMLButtonElement} */ (document.getElementById('btnSaveCustomProvider')),
+  // Homepage Settings & Widget Expand Modals
+  settingsModal: /** @type {HTMLElement} */ (document.getElementById('settingsModal')),
+  settingsModalTitle: /** @type {HTMLElement} */ (document.getElementById('settingsModalTitle')),
+  btnCloseSettings: /** @type {HTMLButtonElement} */ (document.getElementById('btnCloseSettings')),
+  settingsViewCanvas: /** @type {HTMLButtonElement} */ (document.getElementById('settingsViewCanvas')),
+  settingsViewRadial: /** @type {HTMLButtonElement} */ (document.getElementById('settingsViewRadial')),
+  settingsViewColumns: /** @type {HTMLButtonElement} */ (document.getElementById('settingsViewColumns')),
+  settingsDirVertical: /** @type {HTMLButtonElement} */ (document.getElementById('settingsDirVertical')),
+  settingsDirHorizontal: /** @type {HTMLButtonElement} */ (document.getElementById('settingsDirHorizontal')),
+  settingsSkinBlueprint: /** @type {HTMLButtonElement} */ (document.getElementById('settingsSkinBlueprint')),
+  settingsSkinMarker: /** @type {HTMLButtonElement} */ (document.getElementById('settingsSkinMarker')),
+  settingsIuiToggle: /** @type {HTMLButtonElement} */ (document.getElementById('settingsIuiToggle')),
+  settingsWebSection: /** @type {HTMLElement} */ (document.getElementById('settingsWebSection')),
+  btnSettingsRowDefault: /** @type {HTMLButtonElement} */ (document.getElementById('btnSettingsRowDefault')),
+  settingsDefaultModelVal: /** @type {HTMLElement} */ (document.getElementById('settingsDefaultModelVal')),
+  btnSettingsRowTokenDance: /** @type {HTMLButtonElement} */ (document.getElementById('btnSettingsRowTokenDance')),
+  settingsTokenDanceVal: /** @type {HTMLElement} */ (document.getElementById('settingsTokenDanceVal')),
+  btnSettingsRowCustomApi: /** @type {HTMLButtonElement} */ (document.getElementById('btnSettingsRowCustomApi')),
+  settingsCustomApiVal: /** @type {HTMLElement} */ (document.getElementById('settingsCustomApiVal')),
+  btnSettingsLogout: /** @type {HTMLButtonElement} */ (document.getElementById('btnSettingsLogout')),
+  btnReplayOnboarding: /** @type {HTMLButtonElement} */ (document.getElementById('btnReplayOnboarding')),
+  widgetExpandModal: /** @type {HTMLElement} */ (document.getElementById('widgetExpandModal')),
+  widgetExpandTitle: /** @type {HTMLElement} */ (document.getElementById('widgetExpandTitle')),
+  btnCloseWidgetExpand: /** @type {HTMLButtonElement} */ (document.getElementById('btnCloseWidgetExpand')),
+  widgetExpandMount: /** @type {HTMLElement} */ (document.getElementById('widgetExpandMount')),
+  onboardingOverlay: /** @type {HTMLElement} */ (document.getElementById('onboardingOverlay')),
+  onboardingSpotlight: /** @type {HTMLElement} */ (document.getElementById('onboardingSpotlight')),
+  onboardingCard: /** @type {HTMLElement} */ (document.getElementById('onboardingCard')),
+  onboardingStepBadge: /** @type {HTMLElement} */ (document.getElementById('onboardingStepBadge')),
+  onboardingDots: /** @type {HTMLElement} */ (document.getElementById('onboardingDots')),
+  btnOnboardingSkip: /** @type {HTMLButtonElement} */ (document.getElementById('btnOnboardingSkip')),
+  onboardingVisual: /** @type {HTMLElement} */ (document.getElementById('onboardingVisual')),
+  onboardingTitle: /** @type {HTMLElement} */ (document.getElementById('onboardingTitle')),
+  onboardingBody: /** @type {HTMLElement} */ (document.getElementById('onboardingBody')),
+  btnOnboardingPrev: /** @type {HTMLButtonElement} */ (document.getElementById('btnOnboardingPrev')),
+  btnOnboardingNext: /** @type {HTMLButtonElement} */ (document.getElementById('btnOnboardingNext')),
+  undoToast: /** @type {HTMLElement} */ (document.getElementById('undoToast')),
+  undoToastText: /** @type {HTMLElement} */ (document.getElementById('undoToastText')),
+  btnUndoToast: /** @type {HTMLButtonElement} */ (document.getElementById('btnUndoToast')),
+  btnCloseUndoToast: /** @type {HTMLButtonElement} */ (document.getElementById('btnCloseUndoToast')),
 };
 
 /** @type {Map<string, HTMLElement>} */
 const cardElements = new Map();
+/** @type {Map<string, Set<string>> | null} */
+let cachedBranchedKeypoints = null;
+let layoutRafId = 0;
+let deltaRafId = 0;
+/** @type {Set<string>} */
+const pendingDeltaNodeIds = new Set();
+
+function scheduleLayoutAndEdges() {
+  if (layoutRafId) return;
+  layoutRafId = requestAnimationFrame(() => {
+    layoutRafId = 0;
+    applyLayoutAndEdges();
+  });
+}
+
+/** @param {string} nodeId */
+function scheduleCardAnswerPatch(nodeId) {
+  pendingDeltaNodeIds.add(nodeId);
+  if (deltaRafId) return;
+  deltaRafId = requestAnimationFrame(() => {
+    deltaRafId = 0;
+    if (!state.board) {
+      pendingDeltaNodeIds.clear();
+      return;
+    }
+    const ids = Array.from(pendingDeltaNodeIds);
+    pendingDeltaNodeIds.clear();
+    for (const id of ids) {
+      const node = state.board.nodes.find((n) => n.id === id);
+      if (node) patchSingleCardAnswer(node);
+    }
+  });
+}
 
 const cardResizeObserver = new ResizeObserver((entries) => {
   let changed = false;
@@ -162,7 +302,7 @@ const cardResizeObserver = new ResizeObserver((entries) => {
     }
   }
   if (changed) {
-    applyLayoutAndEdges();
+    scheduleLayoutAndEdges();
   }
 });
 
@@ -185,7 +325,14 @@ async function apiFetch(path, init = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = data?.message || data?.error || `HTTP ${res.status}`;
-    throw new Error(msg);
+    const err = new Error(msg);
+    // @ts-ignore
+    err.status = res.status;
+    // @ts-ignore
+    err.code = data?.error || '';
+    // @ts-ignore
+    err.data = data;
+    throw err;
   }
   return data;
 }
@@ -197,6 +344,39 @@ function showToast(text, durationMs = 2800) {
   state.toastTimer = setTimeout(() => {
     els.toastBanner.hidden = true;
   }, durationMs);
+}
+
+function hideUndoToast() {
+  if (state.undoTimer) clearTimeout(state.undoTimer);
+  if (state.undoTickTimer) clearInterval(state.undoTickTimer);
+  state.undoTimer = null;
+  state.undoTickTimer = null;
+  state.undoAction = null;
+  els.undoToast.hidden = true;
+}
+
+/**
+ * Gmail-style 10-second switch confirmation snackbar with one-click Undo.
+ * @param {string} message
+ * @param {() => void} onUndo
+ * @param {number} [seconds]
+ */
+function showUndoToast(message, onUndo, seconds = 10) {
+  hideUndoToast();
+  state.undoAction = onUndo;
+  let remaining = seconds;
+  const renderLabel = () => {
+    els.undoToastText.textContent = `${message}（${remaining}s）`;
+  };
+  renderLabel();
+  els.undoToast.hidden = false;
+  state.undoTickTimer = setInterval(() => {
+    remaining -= 1;
+    if (remaining > 0) renderLabel();
+  }, 1000);
+  state.undoTimer = setTimeout(() => {
+    hideUndoToast();
+  }, seconds * 1000);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -218,26 +398,96 @@ function decodeModelKey(key) {
 }
 
 function renderModelSelects() {
+  const isWeb = state.runtime.mode === 'web';
   const defaultLabel = state.defaultModel?.modelId
-    ? `宿主默认 (${state.defaultModel.modelId})`
-    : '跟随宿主默认模型';
+    ? `${isWeb ? '默认模型' : '宿主默认'} (${state.defaultModel.modelId})`
+    : isWeb
+      ? '默认模型'
+      : '跟随宿主默认模型';
+
+  const formatOpt = (m, selectedKey) => {
+    const key = encodeModelKey(m);
+    const isSel = key === selectedKey ? ' selected' : '';
+    const label = m.displayName ? m.displayName : `${m.providerId}/${m.modelId}`;
+    return `<option value="${escapeHtml(key)}"${isSel}>${escapeHtml(label)}</option>`;
+  };
 
   const buildOptions = (emptyLabel, selectedKey) => {
     const opts = [`<option value="">${escapeHtml(emptyLabel)}</option>`];
-    for (const m of state.models) {
-      const key = encodeModelKey(m);
-      const isSel = key === selectedKey ? ' selected' : '';
-      const label = m.displayName ? `${m.displayName} (${m.providerId})` : `${m.providerId}/${m.modelId}`;
-      opts.push(`<option value="${escapeHtml(key)}"${isSel}>${escapeHtml(label)}</option>`);
+    if (!isWeb) {
+      for (const m of state.models) {
+        const key = encodeModelKey(m);
+        const isSel = key === selectedKey ? ' selected' : '';
+        const label = m.displayName ? `${m.displayName} (${m.providerId})` : `${m.providerId}/${m.modelId}`;
+        opts.push(`<option value="${escapeHtml(key)}"${isSel}>${escapeHtml(label)}</option>`);
+      }
+      return opts.join('');
+    }
+
+    const siteModels = state.models.filter((m) => !m.source || m.source === 'site');
+    const tdModels = state.models.filter((m) => m.source === 'tokendance');
+    const customModels = state.models.filter((m) => m.source === 'custom');
+    const q = state.runtime.quota;
+    const siteGroupLabel = q
+      ? `默认免费模型（剩余 ${q.remaining}/${q.limit}）`
+      : `默认免费模型（赠送 ${state.runtime.freeQuotaLimit || 20} 次）`;
+
+    if (siteModels.length > 0) {
+      opts.push(
+        `<optgroup label="${escapeHtml(siteGroupLabel)}">${siteModels.map((m) => formatOpt(m, selectedKey)).join('')}</optgroup>`,
+      );
+    }
+    if (tdModels.length > 0) {
+      opts.push(
+        `<optgroup label="TokenDance 已接入（不耗免费额度）">${tdModels.map((m) => formatOpt(m, selectedKey)).join('')}</optgroup>`,
+      );
+    }
+    if (customModels.length > 0) {
+      opts.push(
+        `<optgroup label="自定义 API（不耗免费额度）">${customModels.map((m) => formatOpt(m, selectedKey)).join('')}</optgroup>`,
+      );
     }
     return opts.join('');
   };
 
   const trunkKey = encodeModelKey(state.board?.models?.trunk);
-  const branchKey = encodeModelKey(state.board?.models?.branch);
   els.selectTrunkModel.innerHTML = buildOptions(defaultLabel, trunkKey);
-  els.selectBranchModel.innerHTML = buildOptions('同主线模型', branchKey);
+  renderWebRuntimeControls();
+  if (!els.settingsModal.hidden) {
+    renderSettingsModalState();
+  }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Web Mode Account / Quota / TokenDance / Custom API Controller              */
+/* -------------------------------------------------------------------------- */
+
+const webAccount = createWebAccountController({
+  els,
+  state,
+  apiFetch,
+  escapeHtml,
+  showToast,
+  renderModelSelects,
+  applyViewportTransform,
+  reconcileBoardDom,
+  connectSse,
+  loadCases,
+});
+
+const {
+  isWebMode,
+  renderWebRuntimeControls,
+  handleApiError,
+  openAuthModal,
+  closeAuthModal,
+  closeQuotaModal,
+  renderApiConfigModal,
+  openApiConfigModal,
+  closeApiConfigModal,
+  refreshWebAccountAndModels,
+  reloadFullWorkspaceAfterAuth,
+} = webAccount;
 
 /* -------------------------------------------------------------------------- */
 /* Viewport Transform & Persistence                                           */
@@ -255,7 +505,6 @@ function applyViewportTransform() {
   const gridPx = Math.max(12, Math.round(24 * vp.k));
   els.viewport.style.backgroundSize = `${gridPx}px ${gridPx}px`;
   els.viewport.style.backgroundPosition = `${Math.round(vp.x)}px ${Math.round(vp.y)}px`;
-  els.btnZoomReset.textContent = `${Math.round(vp.k * 100)}%`;
 }
 
 function scheduleViewportSave(immediate = false) {
@@ -331,7 +580,7 @@ function connectSse(boardId) {
       if (!node) return;
       node.status = 'streaming';
       node.answerRaw = (node.answerRaw || '') + (msg.delta || '');
-      patchSingleCardAnswer(node);
+      scheduleCardAnswerPatch(node.id);
       return;
     }
 
@@ -401,6 +650,15 @@ function connectSse(boardId) {
       return;
     }
 
+    if (msg.type === 'quota.updated' && msg.quota && isWebMode()) {
+      state.runtime.quota = msg.quota;
+      renderModelSelects();
+      if (!els.apiConfigModal.hidden) {
+        renderApiConfigModal();
+      }
+      return;
+    }
+
     if (msg.type === 'board.synced' && msg.board) {
       state.board = msg.board;
       reconcileBoardDom();
@@ -427,6 +685,7 @@ function connectSse(boardId) {
 /* -------------------------------------------------------------------------- */
 
 function getBranchedKeypointsMap() {
+  if (cachedBranchedKeypoints) return cachedBranchedKeypoints;
   /** @type {Map<string, Set<string>>} */
   const map = new Map();
   if (!state.board) return map;
@@ -436,7 +695,49 @@ function getBranchedKeypointsMap() {
       map.get(n.parentId)?.add(n.anchorKeypoint);
     }
   }
+  cachedBranchedKeypoints = map;
   return map;
+}
+
+function renderCardAnswerBody(ansEl, node) {
+  if (node._squashing && !node.answerRaw) {
+    ansEl.dataset.renderKey = '__squashing__';
+    ansEl.innerHTML =
+      '<div class="qf-thinking-line"><span class="qf-pulse-dot"></span><span>正在 Squash 提炼所圈选的分支追问要点…</span></div>';
+    return;
+  }
+  const branchedMap = getBranchedKeypointsMap();
+  const branchedSet = branchedMap.get(node.id);
+  const branchedKey = branchedSet ? Array.from(branchedSet).sort().join('\u0000') : '';
+  const raw = node.answerRaw || '';
+  const renderKey = `${node.status}|${state.theme}|${branchedKey}|${raw}`;
+  if (ansEl.dataset.renderKey === renderKey) {
+    return;
+  }
+  ansEl.dataset.renderKey = renderKey;
+  ansEl.innerHTML = renderAnswerHtml(raw, {
+    isStreaming: node.status === 'streaming',
+    branchedKeypoints: branchedSet,
+  });
+  hydrateIntelligentUi(ansEl, {
+    theme: state.theme,
+    interactive: true,
+    onAskBranch: ({ topic, question }) => {
+      state.forkDrafts.set(node.id, { anchorKeypoint: topic || null, text: question });
+      void submitBranchFork(node.id);
+    },
+    onExpandWidget: ({ title, rawHtml }) => {
+      openWidgetExpandModal(title, rawHtml);
+    },
+    onHeightChange: () => {
+      const cardEl = cardElements.get(node.id);
+      if (cardEl) {
+        const h = Math.ceil(cardEl.offsetHeight);
+        if (h > 30) state.measuredHeights.set(node.id, h);
+      }
+      applyLayoutAndEdges();
+    },
+  });
 }
 
 /**
@@ -450,18 +751,9 @@ function patchSingleCardAnswer(node) {
     reconcileBoardDom();
     return;
   }
-  const ansEl = el.querySelector('.qf-card-answer');
+  const ansEl = /** @type {HTMLElement | null} */ (el.querySelector('.qf-card-answer'));
   if (!ansEl) return;
-  if (node._squashing && !node.answerRaw) {
-    ansEl.innerHTML =
-      '<div class="qf-thinking-line"><span class="qf-pulse-dot"></span><span>正在 Squash 提炼所圈选的分支追问要点…</span></div>';
-    return;
-  }
-  const branchedMap = getBranchedKeypointsMap();
-  ansEl.innerHTML = renderAnswerHtml(node.answerRaw || '', {
-    isStreaming: node.status === 'streaming',
-    branchedKeypoints: branchedMap.get(node.id),
-  });
+  renderCardAnswerBody(ansEl, node);
 }
 
 /**
@@ -482,6 +774,7 @@ function updateCardElement(node) {
       <div class="qf-card-answer"></div>
       <div class="qf-card-status-slot"></div>
       <div class="qf-card-forkbar"></div>
+      <div class="qf-card-side-actions" hidden></div>
     `;
     els.nodesLayer.appendChild(el);
     cardElements.set(node.id, el);
@@ -551,9 +844,23 @@ function updateCardElement(node) {
 
   headEl.innerHTML = `<div class="qf-card-badges">${badges.join('')}</div><div class="qf-card-tools">${tools.join('')}</div>`;
 
-  // 2. Question
+  // 2. Question (+ optional Attachment chips)
   const qEl = /** @type {HTMLElement} */ (el.querySelector('.qf-card-question'));
-  qEl.textContent = node.question || '';
+  const nodeAtts = Array.isArray(node.attachments) ? node.attachments : [];
+  if (nodeAtts.length > 0) {
+    const chipsHtml = `<div class="qf-att-chips">${nodeAtts
+      .map((a) => {
+        const thumb =
+          a.kind === 'image' && a.previewUrl
+            ? `<img class="qf-att-thumb" src="${escapeHtml(a.previewUrl)}" alt="" loading="lazy" />`
+            : `<span>${a.kind === 'image' ? '🖼' : '📄'}</span>`;
+        return `<span class="qf-att-chip">${thumb}<span class="qf-att-name">${escapeHtml(a.name || '附件')}</span></span>`;
+      })
+      .join('')}</div>`;
+    qEl.innerHTML = `${chipsHtml}<div>${escapeHtml(node.question || '')}</div>`;
+  } else {
+    qEl.textContent = node.question || '';
+  }
 
   // 3. Optional Merged Summary Box on Trunk Cards
   const mergedBoxEl = /** @type {HTMLElement} */ (el.querySelector('.qf-card-merged-box'));
@@ -573,13 +880,9 @@ function updateCardElement(node) {
     mergedBoxEl.hidden = true;
   }
 
-  // 4. Answer Markdown + `<kp>` chips
+  // 4. Answer Markdown + `<kp>` chips + Intelligent UI hydration
   const ansEl = /** @type {HTMLElement} */ (el.querySelector('.qf-card-answer'));
-  const branchedMap = getBranchedKeypointsMap();
-  ansEl.innerHTML = renderAnswerHtml(node.answerRaw || '', {
-    isStreaming: node.status === 'streaming',
-    branchedKeypoints: branchedMap.get(node.id),
-  });
+  renderCardAnswerBody(ansEl, node);
 
   // 5. Error / Permission / Retry Status Slot
   const statusEl = /** @type {HTMLElement} */ (el.querySelector('.qf-card-status-slot'));
@@ -624,7 +927,7 @@ function updateCardElement(node) {
       node.kind === 'trunk'
         ? '有看不懂的地方？输入小问题派生旁路小节点（不乱主线）…'
         : '沿着这个小节点继续深挖追问…';
-    const btnText = node.kind === 'trunk' ? '＋ 新建小段' : '＋ 继续追问';
+    const btnText = '发送';
 
     forkEl.innerHTML = `
       ${anchorHtml}
@@ -633,6 +936,23 @@ function updateCardElement(node) {
         <button type="button" class="qf-fork-btn" data-action="submit-fork">${btnText}</button>
       </div>
     `;
+  }
+
+  // 7. Compact Right-Edge Mini Actions on Trunk Card (`收起/展开` + `追问`)
+  const sideEl = /** @type {HTMLElement | null} */ (el.querySelector('.qf-card-side-actions'));
+  if (sideEl) {
+    if (node.kind === 'trunk') {
+      const hasBranches = directOrDeepBranches.length > 0;
+      const collapseLabel = node.collapsedBranches ? '展开' : '收起';
+      sideEl.hidden = false;
+      sideEl.innerHTML = `
+        <button type="button" class="qf-card-side-btn" data-action="toggle-collapse"${hasBranches ? '' : ' disabled'} title="${hasBranches ? (node.collapsedBranches ? '展开本节追问小段' : '收起本节追问小段') : '暂无追问小段'}">${collapseLabel}</button>
+        <button type="button" class="qf-card-side-btn is-fork" data-action="focus-fork" title="围绕本节发起旁路追问">追问</button>
+      `;
+    } else {
+      sideEl.hidden = true;
+      sideEl.innerHTML = '';
+    }
   }
 }
 
@@ -645,6 +965,9 @@ function syncModeControls() {
     state.theme = normalizeTheme(state.board.theme ?? state.theme);
     state.viewMode = normalizeViewMode(state.board.viewMode ?? state.viewMode);
     state.trunkDirection = normalizeTrunkDirection(state.board.trunkDirection ?? state.trunkDirection);
+    if (typeof state.board.intelligentUi === 'boolean') {
+      state.intelligentUi = state.board.intelligentUi;
+    }
   }
   document.documentElement.dataset.skin = state.theme;
   document.documentElement.dataset.view = state.viewMode;
@@ -656,14 +979,183 @@ function syncModeControls() {
   };
   setBtn(els.viewCanvas, state.viewMode === 'canvas');
   setBtn(els.viewRadial, state.viewMode === 'radial');
-  setBtn(els.viewColumns, state.viewMode === 'columns');
-  setBtn(els.dirVertical, state.trunkDirection === 'vertical');
-  setBtn(els.dirHorizontal, state.trunkDirection === 'horizontal');
-  setBtn(els.skinBlueprint, state.theme === 'blueprint');
-  setBtn(els.skinMarker, state.theme === 'marker');
+
+  // Keep Homepage Settings modal & Intelligent UI toggle in sync
+  setBtn(els.settingsViewCanvas, state.viewMode === 'canvas');
+  setBtn(els.settingsViewRadial, state.viewMode === 'radial');
+  setBtn(els.settingsViewColumns, state.viewMode === 'columns');
+  setBtn(els.settingsDirVertical, state.trunkDirection === 'vertical');
+  setBtn(els.settingsDirHorizontal, state.trunkDirection === 'horizontal');
+  setBtn(els.settingsSkinBlueprint, state.theme === 'blueprint');
+  setBtn(els.settingsSkinMarker, state.theme === 'marker');
+
+  els.btnToggleIntelligentUi.classList.toggle('is-on', state.intelligentUi);
+  els.btnToggleIntelligentUi.setAttribute('aria-pressed', state.intelligentUi ? 'true' : 'false');
+  els.btnToggleIntelligentUi.textContent = state.intelligentUi ? '✦ 智能 UI：开' : '✦ 智能 UI：关';
+  els.settingsIuiToggle.setAttribute('aria-pressed', state.intelligentUi ? 'true' : 'false');
+  els.settingsIuiToggle.textContent = state.intelligentUi ? '已开启（按需生成交互组件）' : '已关闭（纯文字 + 考点）';
 
   if (els.columnsShell) {
     els.columnsShell.hidden = state.viewMode !== 'columns';
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Compact Left Hover Rail, History Drawer, Settings & Attachments            */
+/* -------------------------------------------------------------------------- */
+
+function setHistoryDrawerOpen(open) {
+  state.sidebarOpen = Boolean(open);
+  els.sidebar.hidden = !state.sidebarOpen;
+  els.sidebarBackdrop.hidden = !state.sidebarOpen;
+}
+
+function renderSettingsModalState() {
+  syncModeControls();
+  if (!isWebMode()) {
+    els.settingsWebSection.hidden = true;
+    return;
+  }
+  els.settingsWebSection.hidden = false;
+  const activeSel = state.board?.models?.trunk || state.defaultModel || state.runtime.siteDefaultModel;
+  const modelName = activeSel?.modelId || '默认模型';
+
+  if (state.runtime.authenticated) {
+    const q = state.runtime.quota || { used: 0, limit: 20, remaining: 20 };
+    const td = state.runtime.tokendance;
+    const customList = state.runtime.customProviders || [];
+
+    els.settingsDefaultModelVal.textContent = `${modelName} · 免费额度剩余 ${q.remaining}/${q.limit} 次`;
+    els.settingsTokenDanceVal.textContent = td?.connected
+      ? `已接入 (${td.apiKeyMasked} · ${td.modelCount || 0} 个模型)`
+      : '未接入 · 点击一键授权';
+    els.settingsCustomApiVal.textContent =
+      customList.length > 0
+        ? `已配置 ${customList.length} 组：${customList.map((p) => p.displayName).slice(0, 2).join('、')}`
+        : '未配置 · 点击添加';
+    els.btnSettingsLogout.hidden = false;
+  } else {
+    els.settingsDefaultModelVal.textContent = `${modelName} · 登录后赠 ${state.runtime.freeQuotaLimit || 20} 次免费额度`;
+    els.settingsTokenDanceVal.textContent = '未接入 · 点击登录并一键授权';
+    els.settingsCustomApiVal.textContent = '未配置 · 点击登录并添加自定义 API';
+    els.btnSettingsLogout.hidden = true;
+  }
+}
+
+function openSettingsModal() {
+  setHistoryDrawerOpen(false);
+  renderSettingsModalState();
+  els.settingsModal.hidden = false;
+  els.settingsModal.setAttribute('aria-hidden', 'false');
+}
+
+function closeSettingsModal() {
+  els.settingsModal.hidden = true;
+  els.settingsModal.setAttribute('aria-hidden', 'true');
+}
+
+function openWidgetExpandModal(title, rawHtml) {
+  els.widgetExpandTitle.textContent = title || '交互式可视化演示';
+  els.widgetExpandMount.innerHTML = '';
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('sandbox', 'allow-scripts');
+  iframe.setAttribute('referrerpolicy', 'no-referrer');
+  iframe.setAttribute('title', title || '交互式可视化演示');
+  iframe.srcdoc = buildSandboxedWidgetSrcdoc({
+    rawHtml,
+    widgetId: `expand_${Date.now()}`,
+    theme: state.theme,
+  });
+  els.widgetExpandMount.appendChild(iframe);
+  els.widgetExpandModal.hidden = false;
+  els.widgetExpandModal.setAttribute('aria-hidden', 'false');
+}
+
+function closeWidgetExpandModal() {
+  els.widgetExpandModal.hidden = true;
+  els.widgetExpandModal.setAttribute('aria-hidden', 'true');
+  els.widgetExpandMount.innerHTML = '';
+}
+
+/* -------------------------------------------------------------------------- */
+/* First-Visit Interactive Onboarding Spotlight Tour                          */
+/* -------------------------------------------------------------------------- */
+
+const onboarding = createOnboardingController({
+  els,
+  state,
+  setHistoryDrawerOpen,
+  closeSettingsModal,
+});
+
+function renderComposerAttachments() {
+  if (state.pendingAttachments.length === 0) {
+    els.trunkAttachmentsBar.hidden = true;
+    els.trunkAttachmentsBar.innerHTML = '';
+    return;
+  }
+  els.trunkAttachmentsBar.hidden = false;
+  els.trunkAttachmentsBar.innerHTML = state.pendingAttachments
+    .map((a) => {
+      const thumb =
+        a.kind === 'image' && a.previewUrl
+          ? `<img class="qf-att-thumb" src="${escapeHtml(a.previewUrl)}" alt="" />`
+          : `<span>${a.kind === 'image' ? '🖼' : '📄'}</span>`;
+      const kb = a.sizeBytes >= 1024 * 1024
+        ? `${(a.sizeBytes / (1024 * 1024)).toFixed(1)}MB`
+        : `${Math.max(1, Math.round(a.sizeBytes / 1024))}KB`;
+      return `<span class="qf-att-chip">${thumb}<span class="qf-att-name" title="${escapeHtml(a.name)}">${escapeHtml(a.name)} (${kb})</span><button type="button" class="qf-att-rm" data-rm-att="${escapeHtml(a.id)}" aria-label="移除附件">×</button></span>`;
+    })
+    .join('');
+}
+
+/** @param {File} file */
+function readFileAsDataBase64(file) {
+  return new Promise((resolveData, rejectData) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const idx = result.indexOf(',');
+      resolveData(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => rejectData(new Error('读取本地文件失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
+/** @param {FileList | File[]} files */
+async function uploadComposerFiles(files) {
+  const arr = Array.from(files || []);
+  if (arr.length === 0) return;
+  const remainingSlots = Math.max(0, 4 - state.pendingAttachments.length);
+  if (remainingSlots === 0) {
+    showToast('单轮对话最多附带 4 个附件');
+    return;
+  }
+  const picked = arr.slice(0, remainingSlots);
+  els.btnAttachFile.disabled = true;
+  try {
+    for (const file of picked) {
+      const dataBase64 = await readFileAsDataBase64(file);
+      const res = await apiFetch('/api/attachments', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: file.name || 'pasted-image.png',
+          mimeType: file.type || '',
+          dataBase64,
+        }),
+      });
+      if (res.attachment) {
+        state.pendingAttachments.push(res.attachment);
+        renderComposerAttachments();
+      }
+    }
+    showToast(`已添加 ${picked.length} 个附件`);
+  } catch (err) {
+    handleApiError(err, '上传附件失败');
+  } finally {
+    els.btnAttachFile.disabled = false;
+    els.trunkFileInput.value = '';
   }
 }
 
@@ -787,6 +1279,8 @@ function applyLayoutAndEdges() {
  */
 function reconcileBoardDom() {
   if (!state.board) return;
+  cachedBranchedKeypoints = null;
+  pendingDeltaNodeIds.clear();
   const nodes = state.board.nodes || [];
   const validIds = new Set(nodes.map((n) => n.id));
 
@@ -900,6 +1394,7 @@ function syncMergeUiAndComposer() {
     els.mergeCountNum.textContent = String(count);
     els.mergeChipsList.innerHTML = chipsHtml;
 
+    els.trunkComposer.hidden = trunks.length > 0;
     els.trunkComposer.classList.add('is-merge-ready');
     els.composerModeText.textContent = `合并推进主线（已带入 ${count} 个圈选追问小段 · ${state.mergeMode === 'squash' ? 'Squash 精简提炼' : '原文完整拼接'}）`;
     els.composerMergePreview.hidden = false;
@@ -907,6 +1402,7 @@ function syncMergeUiAndComposer() {
     els.btnSendTrunk.innerHTML = `<span>并回主线继续 (${count})</span>`;
   } else {
     els.mergeDock.hidden = true;
+    els.trunkComposer.hidden = trunks.length > 0;
     els.trunkComposer.classList.remove('is-merge-ready');
     els.composerMergePreview.hidden = true;
     if (trunks.length === 0) {
@@ -977,7 +1473,8 @@ async function publishShare() {
     void loadCases();
   } catch (err) {
     els.shareState.textContent = '分享失败';
-    showToast(err instanceof Error ? err.message : '分享失败');
+    closeShareModal();
+    handleApiError(err, '分享失败');
   }
 }
 
@@ -1042,7 +1539,8 @@ function closeShareModal() {
 async function submitTrunkTurn(questionText) {
   if (!state.board) return;
   const question = questionText.trim();
-  if (!question) return;
+  const attachmentIds = state.pendingAttachments.map((a) => a.id);
+  if (!question && attachmentIds.length === 0) return;
 
   const mergedFromIds = Array.from(state.selectedBranchIds);
   const mergeMode = mergedFromIds.length > 0 ? state.mergeMode : null;
@@ -1056,6 +1554,8 @@ async function submitTrunkTurn(questionText) {
         question,
         mergedFromIds,
         mergeMode,
+        intelligentUi: state.intelligentUi,
+        attachmentIds,
       }),
     });
     state.board = res.board;
@@ -1064,6 +1564,8 @@ async function submitTrunkTurn(questionText) {
       state.nodeRuns.set(res.node.id, res.run.runId);
     }
     state.selectedBranchIds.clear();
+    state.pendingAttachments = [];
+    renderComposerAttachments();
     els.trunkQuestionInput.value = '';
     els.mergeQuestionInput.value = '';
     reconcileBoardDom();
@@ -1074,7 +1576,7 @@ async function submitTrunkTurn(questionText) {
       panToWorldBox(box, true);
     }
   } catch (err) {
-    showToast(err instanceof Error ? err.message : '发送失败');
+    handleApiError(err, '发送失败', () => void submitTrunkTurn(question));
   } finally {
     els.btnSendTrunk.disabled = false;
   }
@@ -1112,6 +1614,7 @@ async function submitBranchFork(parentNodeId) {
         parentId: parentNodeId,
         anchorKeypoint: draft.anchorKeypoint,
         question,
+        intelligentUi: state.intelligentUi,
       }),
     });
     state.forkDrafts.delete(parentNodeId);
@@ -1129,7 +1632,7 @@ async function submitBranchFork(parentNodeId) {
       ensureWorldBoxVisible(newBox);
     }
   } catch (err) {
-    showToast(err instanceof Error ? err.message : '创建追问小节点失败');
+    handleApiError(err, '创建追问小节点失败', () => void submitBranchFork(parentNodeId));
   } finally {
     if (inputEl) inputEl.disabled = false;
   }
@@ -1176,24 +1679,44 @@ async function switchBoard(boardId) {
 /* -------------------------------------------------------------------------- */
 
 function bindEvents() {
-  // Sidebar Toggle
-  els.btnToggleSidebar.addEventListener('click', () => {
-    state.sidebarOpen = !state.sidebarOpen;
-    els.sidebar.hidden = !state.sidebarOpen;
-    els.btnToggleSidebar.setAttribute('aria-expanded', state.sidebarOpen ? 'true' : 'false');
-  });
+  // Sidebar History Drawer Backdrop & Compact Left Hover Rail (`New`, `History`, `Settings`)
+  els.sidebarBackdrop.addEventListener('click', () => setHistoryDrawerOpen(false));
+  els.btnCloseSidebarDrawer.addEventListener('click', () => setHistoryDrawerOpen(false));
 
-  // Tool Mode Switch (`pan` vs `lasso`)
-  const setTool = (tool) => {
-    state.tool = tool;
-    els.toolPan.classList.toggle('is-active', tool === 'pan');
-    els.toolPan.setAttribute('aria-pressed', tool === 'pan' ? 'true' : 'false');
-    els.toolLasso.classList.toggle('is-active', tool === 'lasso');
-    els.toolLasso.setAttribute('aria-pressed', tool === 'lasso' ? 'true' : 'false');
-    els.viewport.classList.toggle('is-lasso-mode', tool === 'lasso');
+  const createNewBlankBoard = async () => {
+    setHistoryDrawerOpen(false);
+    try {
+      const res = await apiFetch('/api/boards', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: '新建学习画布',
+          trunkModel: state.board?.models?.trunk ?? null,
+          branchModel: state.board?.models?.branch ?? null,
+        }),
+      });
+      state.boards = res.boards;
+      state.board = res.board;
+      state.selectedBranchIds.clear();
+      state.forkDrafts.clear();
+      state.pendingAttachments = [];
+      renderComposerAttachments();
+      state.measuredHeights.clear();
+      applyViewportTransform();
+      reconcileBoardDom();
+      connectSse(res.board.id);
+      els.trunkQuestionInput.focus();
+    } catch (err) {
+      handleApiError(err, '新建画布失败');
+    }
   };
-  els.toolPan.addEventListener('click', () => setTool('pan'));
-  els.toolLasso.addEventListener('click', () => setTool('lasso'));
+
+  els.btnRailNew.addEventListener('click', () => void createNewBlankBoard());
+  els.btnRailHistory.addEventListener('click', () => {
+    setHistoryDrawerOpen(!state.sidebarOpen);
+  });
+  els.btnRailSettings.addEventListener('click', () => {
+    openSettingsModal();
+  });
 
   // View Mode (`canvas` / `radial` / `columns`), Orientation (`vertical` / `horizontal`), Theme (`blueprint` / `marker`)
   const persistBoardPrefs = (patch) => {
@@ -1206,8 +1729,13 @@ function bindEvents() {
     }).catch(() => {});
   };
 
-  const setViewMode = (mode) => {
-    state.viewMode = normalizeViewMode(mode);
+  const VIEW_LABELS = { canvas: '拓扑', radial: '星图', columns: '多栏' };
+  const DIR_LABELS = { vertical: '竖排', horizontal: '横排' };
+
+  const setViewMode = (mode, { allowUndo = false } = {}) => {
+    const nextMode = normalizeViewMode(mode);
+    const prevMode = state.viewMode;
+    state.viewMode = nextMode;
     persistBoardPrefs({ viewMode: state.viewMode });
     if (state.viewMode === 'radial') {
       const vp = getViewport();
@@ -1217,29 +1745,153 @@ function bindEvents() {
       applyViewportTransform();
     }
     applyLayoutAndEdges();
-    if (state.viewMode === 'radial') {
+    if (allowUndo && prevMode !== nextMode) {
+      showUndoToast(`切换成功：交互视图已切为「${VIEW_LABELS[nextMode] || nextMode}」`, () => {
+        setViewMode(prevMode, { allowUndo: false });
+        showToast(`已撤回，恢复为「${VIEW_LABELS[prevMode] || prevMode}」视图`);
+      });
+    } else if (state.viewMode === 'radial' && !allowUndo) {
       showToast('星图模式：新追问始终在最右侧，旧追问自动向左推移');
     }
   };
-  els.viewCanvas.addEventListener('click', () => setViewMode('canvas'));
-  els.viewRadial.addEventListener('click', () => setViewMode('radial'));
-  els.viewColumns.addEventListener('click', () => setViewMode('columns'));
+  els.viewCanvas.addEventListener('click', () => setViewMode('canvas', { allowUndo: true }));
+  els.viewRadial.addEventListener('click', () => setViewMode('radial', { allowUndo: true }));
 
-  const setTrunkDirection = (dir) => {
-    state.trunkDirection = normalizeTrunkDirection(dir);
+  const setTrunkDirection = (dir, { allowUndo = false } = {}) => {
+    const nextDir = normalizeTrunkDirection(dir);
+    const prevDir = state.trunkDirection;
+    state.trunkDirection = nextDir;
     persistBoardPrefs({ trunkDirection: state.trunkDirection });
     applyLayoutAndEdges();
+    if (allowUndo && prevDir !== nextDir) {
+      showUndoToast(`切换成功：主线方向已切为「${DIR_LABELS[nextDir] || nextDir}」`, () => {
+        setTrunkDirection(prevDir, { allowUndo: false });
+        showToast(`已撤回，恢复为「${DIR_LABELS[prevDir] || prevDir}」`);
+      });
+    }
   };
-  els.dirVertical.addEventListener('click', () => setTrunkDirection('vertical'));
-  els.dirHorizontal.addEventListener('click', () => setTrunkDirection('horizontal'));
+
+  els.btnUndoToast.addEventListener('click', () => {
+    const fn = state.undoAction;
+    hideUndoToast();
+    if (fn) fn();
+  });
+  els.btnCloseUndoToast.addEventListener('click', hideUndoToast);
 
   const setSkin = (skin) => {
     state.theme = normalizeTheme(skin);
     persistBoardPrefs({ theme: state.theme });
     syncModeControls();
+    reconcileBoardDom();
   };
-  els.skinBlueprint.addEventListener('click', () => setSkin('blueprint'));
-  els.skinMarker.addEventListener('click', () => setSkin('marker'));
+
+  const toggleIntelligentUi = () => {
+    state.intelligentUi = !state.intelligentUi;
+    persistBoardPrefs({ intelligentUi: state.intelligentUi });
+    syncModeControls();
+    showToast(
+      state.intelligentUi
+        ? '已开启 Intelligent UI：模型将按需生成交互组件与可视化演示'
+        : '已切换为纯文字 + 考点模式',
+    );
+  };
+  els.btnToggleIntelligentUi.addEventListener('click', toggleIntelligentUi);
+
+  // Homepage Settings Modal Bindings
+  els.btnCloseSettings.addEventListener('click', closeSettingsModal);
+  els.settingsModal.addEventListener('click', (e) => {
+    if (e.target === els.settingsModal) closeSettingsModal();
+  });
+  els.settingsViewCanvas.addEventListener('click', () => setViewMode('canvas', { allowUndo: true }));
+  els.settingsViewRadial.addEventListener('click', () => setViewMode('radial', { allowUndo: true }));
+  els.settingsViewColumns.addEventListener('click', () => setViewMode('columns', { allowUndo: true }));
+  els.settingsDirVertical.addEventListener('click', () => setTrunkDirection('vertical', { allowUndo: true }));
+  els.settingsDirHorizontal.addEventListener('click', () => setTrunkDirection('horizontal', { allowUndo: true }));
+  els.settingsSkinBlueprint.addEventListener('click', () => setSkin('blueprint'));
+  els.settingsSkinMarker.addEventListener('click', () => setSkin('marker'));
+  els.settingsIuiToggle.addEventListener('click', toggleIntelligentUi);
+
+  const openModelChannelFromSettings = ({ focusCustom = false } = {}) => {
+    closeSettingsModal();
+    if (state.runtime.authenticated) {
+      openApiConfigModal({ focusCustom });
+    } else {
+      state.pendingAfterAuth = () => openApiConfigModal({ focusCustom });
+      openAuthModal('register');
+    }
+  };
+  els.btnSettingsRowDefault.addEventListener('click', () => openModelChannelFromSettings());
+  els.btnSettingsRowTokenDance.addEventListener('click', () => openModelChannelFromSettings());
+  els.btnSettingsRowCustomApi.addEventListener('click', () =>
+    openModelChannelFromSettings({ focusCustom: true }),
+  );
+  els.btnSettingsLogout.addEventListener('click', async () => {
+    closeSettingsModal();
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+      await reloadFullWorkspaceAfterAuth();
+      showToast('已退出登录');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '退出失败');
+    }
+  });
+
+  // Widget Fullscreen Expand Modal
+  els.btnCloseWidgetExpand.addEventListener('click', closeWidgetExpandModal);
+  els.widgetExpandModal.addEventListener('click', (e) => {
+    if (e.target === els.widgetExpandModal) closeWidgetExpandModal();
+  });
+
+  // First-Visit Onboarding Tour Controls & Replay
+  onboarding.bindEvents();
+
+  // Attachment Upload: File Picker, Paste Image & Drag-and-Drop on Composer
+  els.btnAttachFile.addEventListener('click', () => els.trunkFileInput.click());
+  els.trunkFileInput.addEventListener('change', () => {
+    if (els.trunkFileInput.files?.length) {
+      void uploadComposerFiles(els.trunkFileInput.files);
+    }
+  });
+  els.trunkAttachmentsBar.addEventListener('click', (e) => {
+    const rmBtn = /** @type {HTMLElement} */ (e.target).closest('[data-rm-att]');
+    const attId = rmBtn?.getAttribute('data-rm-att');
+    if (attId) {
+      state.pendingAttachments = state.pendingAttachments.filter((a) => a.id !== attId);
+      renderComposerAttachments();
+    }
+  });
+  els.trunkQuestionInput.addEventListener('paste', (e) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    /** @type {File[]} */
+    const files = [];
+    for (const item of items) {
+      if (item.kind === 'file') {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length > 0) {
+      e.preventDefault();
+      void uploadComposerFiles(files);
+    }
+  });
+  els.trunkComposer.addEventListener('dragover', (e) => {
+    if (e.dataTransfer?.types?.includes('Files')) {
+      e.preventDefault();
+      els.trunkComposer.classList.add('is-dragover');
+    }
+  });
+  els.trunkComposer.addEventListener('dragleave', () => {
+    els.trunkComposer.classList.remove('is-dragover');
+  });
+  els.trunkComposer.addEventListener('drop', (e) => {
+    els.trunkComposer.classList.remove('is-dragover');
+    if (e.dataTransfer?.files?.length) {
+      e.preventDefault();
+      void uploadComposerFiles(e.dataTransfer.files);
+    }
+  });
 
   // Miller Columns delegated click handling
   els.columnsShell.addEventListener('click', (e) => {
@@ -1270,19 +1922,7 @@ function bindEvents() {
     }
   });
 
-  // Zoom & Focus Trunk Controls
-  els.btnZoomIn.addEventListener('click', () => {
-    const r = els.viewport.getBoundingClientRect();
-    zoomAroundScreenPoint(getViewport().k * 1.16, r.width / 2, r.height / 2);
-  });
-  els.btnZoomOut.addEventListener('click', () => {
-    const r = els.viewport.getBoundingClientRect();
-    zoomAroundScreenPoint(getViewport().k / 1.16, r.width / 2, r.height / 2);
-  });
-  els.btnZoomReset.addEventListener('click', () => {
-    const r = els.viewport.getBoundingClientRect();
-    zoomAroundScreenPoint(1, r.width / 2, r.height / 2);
-  });
+  // Focus Trunk Control (zoom remains available via Ctrl/Cmd + Wheel)
   els.btnFocusTrunk.addEventListener('click', () => {
     const vp = getViewport();
     vp.x = 72;
@@ -1292,49 +1932,26 @@ function bindEvents() {
     scheduleViewportSave();
   });
 
-  // Model Selectors
+  // Unified Model Selector (Trunk & Branch share the same selected model)
   const persistModelChoice = async () => {
     if (!state.board) return;
     const trunk = decodeModelKey(els.selectTrunkModel.value);
-    const branch = decodeModelKey(els.selectBranchModel.value);
-    state.board.models = { trunk, branch };
+    state.board.models = { trunk, branch: null };
     try {
       await apiFetch(`/api/boards/${encodeURIComponent(state.board.id)}`, {
         method: 'PATCH',
-        body: JSON.stringify({ models: { trunk, branch } }),
+        body: JSON.stringify({ models: { trunk, branch: null } }),
       });
+      renderWebRuntimeControls();
       showToast('已更新当前画布模型配置');
     } catch (err) {
       showToast(err instanceof Error ? err.message : '保存模型失败');
     }
   };
   els.selectTrunkModel.addEventListener('change', persistModelChoice);
-  els.selectBranchModel.addEventListener('change', persistModelChoice);
 
   // Create / Switch / Delete / Rename Boards
-  els.btnNewBoard.addEventListener('click', async () => {
-    try {
-      const res = await apiFetch('/api/boards', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: '新建学习画布',
-          trunkModel: state.board?.models?.trunk ?? null,
-          branchModel: state.board?.models?.branch ?? null,
-        }),
-      });
-      state.boards = res.boards;
-      state.board = res.board;
-      state.selectedBranchIds.clear();
-      state.forkDrafts.clear();
-      state.measuredHeights.clear();
-      applyViewportTransform();
-      reconcileBoardDom();
-      connectSse(res.board.id);
-      els.trunkQuestionInput.focus();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '新建画布失败');
-    }
-  });
+  els.btnNewBoard.addEventListener('click', () => void createNewBlankBoard());
 
   els.btnNewStarterBoard.addEventListener('click', async () => {
     try {
@@ -1351,7 +1968,7 @@ function bindEvents() {
       connectSse(res.board.id);
       showToast('已创建示例分支画布，可试着点荧光考点或按住 Shift 画圈合并！');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '创建示例失败');
+      handleApiError(err, '创建示例失败');
     }
   });
 
@@ -1381,39 +1998,34 @@ function bindEvents() {
 
     const item = target.closest('[data-board-id]');
     const bid = item?.getAttribute('data-board-id');
-    if (bid) void switchBoard(bid);
+    if (bid) {
+      setHistoryDrawerOpen(false);
+      void switchBoard(bid);
+    }
   });
 
-  // Rename Modal
-  const closeRename = () => {
-    els.renameModal.hidden = true;
-    els.renameModal.setAttribute('aria-hidden', 'true');
-    els.renameModal.removeAttribute('role');
-    els.renameModal.removeAttribute('aria-modal');
+  // Inline Board Title Rename (click title directly to edit; Enter/blur saves, Esc cancels)
+  const cancelInlineRename = () => {
+    els.boardTitleInput.hidden = true;
+    els.boardTitleText.hidden = false;
   };
-  const openRename = () => {
+  const startInlineRename = () => {
     if (!state.board) return;
-    els.renameInput.value = state.board.title || '';
-    els.renameModal.hidden = false;
-    els.renameModal.setAttribute('aria-hidden', 'false');
-    els.renameModal.setAttribute('role', 'dialog');
-    els.renameModal.setAttribute('aria-modal', 'true');
-    els.renameInput.focus();
-    els.renameInput.select();
+    els.boardTitleInput.value = state.board.title || '';
+    els.boardTitleText.hidden = true;
+    els.boardTitleInput.hidden = false;
+    els.boardTitleInput.focus();
+    els.boardTitleInput.select();
   };
-  els.btnRenameBoard.addEventListener('click', openRename);
-  els.boardTitleText.addEventListener('click', openRename);
-  els.btnCancelRename.addEventListener('click', closeRename);
-  els.renameForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!state.board) return;
-    const title = els.renameInput.value.trim();
-    if (!title) return;
-    closeRename();
+  const commitInlineRename = async () => {
+    if (els.boardTitleInput.hidden) return;
+    const nextTitle = els.boardTitleInput.value.trim();
+    cancelInlineRename();
+    if (!state.board || !nextTitle || nextTitle === state.board.title) return;
     try {
       const res = await apiFetch(`/api/boards/${encodeURIComponent(state.board.id)}`, {
         method: 'PATCH',
-        body: JSON.stringify({ title }),
+        body: JSON.stringify({ title: nextTitle }),
       });
       state.board = res.board;
       state.boards = res.boards;
@@ -1422,8 +2034,27 @@ function bindEvents() {
       if (state.share) void publishShare();
       void loadCases();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '重命名失败');
+      handleApiError(err, '重命名失败');
     }
+  };
+  els.boardTitleText.addEventListener('click', startInlineRename);
+  els.boardTitleText.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      startInlineRename();
+    }
+  });
+  els.boardTitleInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      void commitInlineRename();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelInlineRename();
+    }
+  });
+  els.boardTitleInput.addEventListener('blur', () => {
+    void commitInlineRename();
   });
 
   // Save & Share (保存并分享) — 分享码由账号 + 画布 ID 派生，重复分享幂等
@@ -1636,7 +2267,33 @@ function bindEvents() {
     }
 
     if (action === 'submit-fork') {
+      // On the tail trunk card without an explicit keypoint/branch anchor, continue the main trunk directly
+      const trunks = state.board.nodes.filter((n) => n.kind === 'trunk');
+      const isTailTrunk = node.kind === 'trunk' && trunks[trunks.length - 1]?.id === node.id;
+      const draft = state.forkDrafts.get(nodeId) || { anchorKeypoint: null, text: '' };
+      if (isTailTrunk && !draft.anchorKeypoint && !card.dataset.forceBranchMode) {
+        const inputEl = /** @type {HTMLInputElement | null} */ (card.querySelector('.qf-fork-input'));
+        const q = (inputEl ? inputEl.value : draft.text).trim();
+        if (q) {
+          if (inputEl) inputEl.value = '';
+          state.forkDrafts.delete(nodeId);
+          await submitTrunkTurn(q);
+          return;
+        }
+      }
+      delete card.dataset.forceBranchMode;
       await submitBranchFork(nodeId);
+      return;
+    }
+
+    if (action === 'focus-fork') {
+      card.dataset.forceBranchMode = '1';
+      const inputEl = /** @type {HTMLInputElement | null} */ (card.querySelector('.qf-fork-input'));
+      if (inputEl) {
+        inputEl.placeholder = '输入针对本节的旁路追问小问题…';
+        inputEl.focus();
+        inputEl.select();
+      }
       return;
     }
 
@@ -1697,7 +2354,7 @@ function bindEvents() {
         if (res.run?.runId) state.nodeRuns.set(nodeId, res.run.runId);
         reconcileBoardDom();
       } catch (err) {
-        showToast(err instanceof Error ? err.message : '重试失败');
+        handleApiError(err, '重试失败');
       }
       return;
     }
@@ -1759,16 +2416,49 @@ function bindEvents() {
     { passive: false },
   );
 
-  // Spacebar hand-pan shortcut & Escape handling
+  // Spacebar hand-pan shortcut, Rail Alt shortcuts (`Alt+N` / `Alt+H` / `Alt+,`) & Escape handling
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && !isEditableElement(e.target)) {
       state.spacePressed = true;
     }
+    if (e.altKey && !e.ctrlKey && !e.metaKey) {
+      const keyLower = e.key.toLowerCase();
+      if (keyLower === 'n') {
+        e.preventDefault();
+        void createNewBlankBoard();
+        return;
+      }
+      if (keyLower === 'h') {
+        e.preventDefault();
+        setHistoryDrawerOpen(!state.sidebarOpen);
+        return;
+      }
+      if (e.key === ',' || e.code === 'Comma') {
+        e.preventDefault();
+        if (els.settingsModal.hidden) openSettingsModal();
+        else closeSettingsModal();
+        return;
+      }
+    }
     if (e.key === 'Escape') {
-      if (!els.shareModal.hidden) {
+      if (state.onboardingActive) {
+        onboarding.close({ saveDone: true });
+      } else if (!els.widgetExpandModal.hidden) {
+        closeWidgetExpandModal();
+      } else if (!els.settingsModal.hidden) {
+        closeSettingsModal();
+      } else if (!els.authModal.hidden) {
+        closeAuthModal();
+      } else if (!els.quotaModal.hidden) {
+        closeQuotaModal();
+      } else if (!els.apiConfigModal.hidden) {
+        closeApiConfigModal();
+      } else if (!els.shareModal.hidden) {
         closeShareModal();
-      } else if (!els.renameModal.hidden) {
-        closeRename();
+      } else if (!els.boardTitleInput.hidden) {
+        cancelInlineRename();
+      } else if (state.sidebarOpen) {
+        setHistoryDrawerOpen(false);
       } else if (state.selectedBranchIds.size > 0) {
         state.selectedBranchIds.clear();
         syncMergeUiAndComposer();
@@ -2005,6 +2695,9 @@ function bindEvents() {
       scheduleViewportSave(true);
     }
   });
+
+  // Web Mode Controls: Auth, Quota Exhausted Modal, TokenDance PKCE & Custom APIs
+  webAccount.bindEvents();
 }
 
 function isEditableElement(target) {
@@ -2020,7 +2713,14 @@ function isEditableElement(target) {
 async function bootstrap() {
   bindEvents();
   try {
-    const data = await apiFetch('/api/bootstrap');
+    const [rt, data] = await Promise.all([
+      apiFetch('/api/runtime').catch(() => ({ mode: 'host' })),
+      apiFetch('/api/bootstrap'),
+    ]);
+    state.runtime = {
+      ...state.runtime,
+      ...(rt && typeof rt === 'object' ? rt : {}),
+    };
     state.models = data.models?.models || [];
     state.defaultModel = data.models?.defaultModel || null;
     state.boards = data.boards || [];
@@ -2032,6 +2732,25 @@ async function bootstrap() {
       connectSse(state.board.id);
     }
     void loadCases();
+
+    // Handle same-tab OAuth fallback return (`?td=connected|cancelled|error`)
+    const params = new URLSearchParams(window.location.search);
+    const tdFlag = params.get('td');
+    if (tdFlag) {
+      params.delete('td');
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`;
+      window.history.replaceState({}, '', nextUrl);
+      if (tdFlag === 'connected') {
+        await refreshWebAccountAndModels({ autoSelectProviderId: 'user-tokendance' });
+        showToast('TokenDance 授权成功！已切换至 TokenDance 模型');
+      } else if (tdFlag === 'cancelled') {
+        showToast('已取消 TokenDance 授权');
+      } else if (tdFlag === 'error') {
+        showToast('TokenDance 授权失败，请重试');
+      }
+    } else if (!onboarding.hasSeen()) {
+      setTimeout(() => onboarding.start({ force: false }), 450);
+    }
   } catch (err) {
     showToast(err instanceof Error ? err.message : '初始化画布失败', 5000);
   }

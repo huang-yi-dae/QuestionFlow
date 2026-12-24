@@ -182,10 +182,23 @@ export function createBlankBoard(opts = {}) {
 }
 
 /**
- * Persistent board store backed by `context.dataDir`.
+ * Persistent board store backed by `context.dataDir` (and optional external KV `storage`).
  * @param {string} dataDir
+ * @param {{
+ *   storage?: {
+ *     get: (k: string) => Promise<any>,
+ *     set: (k: string, v: any) => Promise<void>,
+ *     del: (k: string) => Promise<void>,
+ *     list: (prefix: string) => Promise<Array<{ key: string, value: any }>>,
+ *   } | null,
+ *   storagePrefix?: string,
+ * }} [opts]
  */
-export function createBoardStore(dataDir) {
+export function createBoardStore(dataDir, opts = {}) {
+  const storage = opts.storage || null;
+  const storagePrefix = opts.storagePrefix || 'boards/default';
+  const metaKey = `${storagePrefix}/_meta`;
+  const boardKeyPrefix = `${storagePrefix}/doc/`;
   const boardsDir = join(dataDir, 'boards');
   const metaPath = join(dataDir, 'store-meta.json');
   /** @type {Map<string, any>} */
@@ -198,6 +211,43 @@ export function createBoardStore(dataDir) {
     await mkdir(boardsDir, { recursive: true });
 
     let meta = null;
+    if (storage) {
+      meta = await storage.get(metaKey);
+      const entries = await storage.list(boardKeyPrefix);
+      for (const entry of entries) {
+        const doc = entry?.value;
+        if (doc && typeof doc.id === 'string' && SAFE_ID_RE.test(doc.id)) {
+          let dirty = false;
+          for (const node of doc.nodes || []) {
+            if (node.status === 'streaming' || node.status === 'pending') {
+              node.status = node.answerRaw ? 'finished' : 'aborted';
+              if (!node.answerRaw) {
+                node.errorText = '上次宿主后台休眠或重启时该节点尚未生成完毕，可点击重试。';
+              }
+              dirty = true;
+            }
+          }
+          cache.set(doc.id, doc);
+          if (dirty) {
+            await storage.set(`${boardKeyPrefix}${doc.id}`, doc);
+          }
+        }
+      }
+      if (cache.size === 0 && !(meta && meta.seededStarter)) {
+        const starter = createStarterBoard();
+        cache.set(starter.id, starter);
+        activeBoardId = starter.id;
+        await storage.set(`${boardKeyPrefix}${starter.id}`, starter);
+        await storage.set(metaKey, { seededStarter: true, activeBoardId });
+      } else {
+        activeBoardId =
+          meta && meta.activeBoardId && cache.has(meta.activeBoardId)
+            ? meta.activeBoardId
+            : listSummariesSync()[0]?.id ?? null;
+      }
+      initialized = true;
+      return;
+    }
     if (existsSync(metaPath)) {
       try {
         meta = JSON.parse(await readFile(metaPath, 'utf8'));
@@ -267,10 +317,11 @@ export function createBoardStore(dataDir) {
   }
 
   async function saveMeta() {
-    await writeTextAtomic(
-      metaPath,
-      JSON.stringify({ seededStarter: true, activeBoardId }, null, 2),
-    );
+    const payload = { seededStarter: true, activeBoardId };
+    if (storage) {
+      await storage.set(metaKey, payload);
+    }
+    await writeTextAtomic(metaPath, JSON.stringify(payload, null, 2));
   }
 
   return {
@@ -324,6 +375,9 @@ export function createBoardStore(dataDir) {
         board.updatedAtMs = Date.now();
       }
       cache.set(board.id, board);
+      if (storage) {
+        await storage.set(`${boardKeyPrefix}${board.id}`, board);
+      }
       await writeTextAtomic(join(boardsDir, `${board.id}.json`), JSON.stringify(board, null, 2));
       if (opts.setActive) {
         activeBoardId = board.id;
@@ -347,6 +401,9 @@ export function createBoardStore(dataDir) {
       assertSafeId(boardId, 'boardId');
       if (!cache.has(boardId)) return false;
       cache.delete(boardId);
+      if (storage) {
+        await storage.del(`${boardKeyPrefix}${boardId}`);
+      }
       await rm(join(boardsDir, `${boardId}.json`), { force: true });
       if (activeBoardId === boardId) {
         activeBoardId = listSummariesSync()[0]?.id ?? null;
@@ -354,6 +411,9 @@ export function createBoardStore(dataDir) {
           const fresh = createBlankBoard();
           cache.set(fresh.id, fresh);
           activeBoardId = fresh.id;
+          if (storage) {
+            await storage.set(`${boardKeyPrefix}${fresh.id}`, fresh);
+          }
           await writeTextAtomic(
             join(boardsDir, `${fresh.id}.json`),
             JSON.stringify(fresh, null, 2),
