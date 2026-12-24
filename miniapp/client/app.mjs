@@ -185,7 +185,11 @@ const els = {
   focusReaderBody: /** @type {HTMLElement} */ (document.getElementById('focusReaderBody')),
   btnFocusPrev: /** @type {HTMLButtonElement} */ (document.getElementById('btnFocusPrev')),
   btnFocusNext: /** @type {HTMLButtonElement} */ (document.getElementById('btnFocusNext')),
+  btnFocusSpeak: /** @type {HTMLButtonElement} */ (document.getElementById('btnFocusSpeak')),
   btnCloseFocusReader: /** @type {HTMLButtonElement} */ (document.getElementById('btnCloseFocusReader')),
+  btnExportBoardJson: /** @type {HTMLButtonElement} */ (document.getElementById('btnExportBoardJson')),
+  btnImportBoardJson: /** @type {HTMLButtonElement} */ (document.getElementById('btnImportBoardJson')),
+  boardJsonFileInput: /** @type {HTMLInputElement} */ (document.getElementById('boardJsonFileInput')),
   btnShareBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnShareBoard')),
   shareModal: /** @type {HTMLElement} */ (document.getElementById('shareModal')),
   shareState: /** @type {HTMLElement} */ (document.getElementById('shareState')),
@@ -3210,6 +3214,58 @@ function bindMinimapEvents() {
 /* Smart Markdown Export & Global Command / Node Jump Palette (Ctrl/Cmd + K)  */
 /* -------------------------------------------------------------------------- */
 
+function downloadBoardJson() {
+  if (!state.board) return;
+  const payload = {
+    format: 'questionflow-board-backup',
+    exportedAt: new Date().toISOString(),
+    board: {
+      ...state.board,
+      mainSessionId: null,
+      nodes: (state.board.nodes || []).map((n) => ({
+        ...n,
+        branchSessionId: n.kind === 'branch' ? null : undefined,
+      })),
+    },
+  };
+  const filename = safeMarkdownFilename(state.board.title || 'QuestionFlow-Backup').replace(/\.md$/i, '.qf.json');
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`已导出画布 JSON 备份：${filename}`);
+}
+
+/** @param {File} file */
+async function importBoardJsonFile(file) {
+  if (!file) return;
+  try {
+    const raw = await file.text();
+    const parsed = JSON.parse(raw);
+    const res = await apiFetch('/api/boards/import', {
+      method: 'POST',
+      body: JSON.stringify(parsed),
+    });
+    state.boards = res.boards || state.boards;
+    state.board = res.board;
+    if (els.settingsModal && !els.settingsModal.hidden) {
+      els.settingsModal.hidden = true;
+      els.settingsModal.setAttribute('aria-hidden', 'true');
+    }
+    applyViewportTransform();
+    reconcileBoardDom();
+    if (state.board) connectSse(state.board.id);
+    showToast(`已导入画布「${state.board?.title || '未命名'}」（${(state.board?.nodes || []).length} 个节点）`);
+  } catch (err) {
+    handleApiError(err, '导入 JSON 备份失败，请检查文件格式');
+  }
+}
+
 function downloadBoardSvg() {
   if (!state.board) return;
   const svg = compileBoardToSvg(state.board, state.layout?.boxes || null);
@@ -3307,6 +3363,20 @@ function bindCommandPalette() {
         sub: '快捷键 G · 查看全画布考点或进行 Anki 翻转自测',
         badge: '学习',
         run: () => openKeypointDrawer('index'),
+      },
+      {
+        id: 'act_export_json',
+        title: '导出画布 JSON 无损备份 (.qf.json)',
+        sub: '完整保存主线、旁路、考点与星标拓扑，随时可导入恢复',
+        badge: '备份',
+        run: () => downloadBoardJson(),
+      },
+      {
+        id: 'act_import_json',
+        title: '导入画布 JSON 备份文件',
+        sub: '从本地 .qf.json 文件还原整份分支画布',
+        badge: '备份',
+        run: () => els.boardJsonFileInput?.click(),
       },
       {
         id: 'act_export_svg',
@@ -3842,8 +3912,21 @@ function bindKeypointDrawer() {
   });
 }
 
+function stopFocusSpeech() {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {}
+  }
+  if (els.btnFocusSpeak) {
+    els.btnFocusSpeak.classList.remove('is-speaking');
+    els.btnFocusSpeak.textContent = '🔊 朗读';
+  }
+}
+
 function renderFocusReader() {
   if (!els.focusReaderModal || !state.board || !focusReaderNodeId) return;
+  stopFocusSpeech();
   const nodes = state.board.nodes || [];
   const idx = nodes.findIndex((n) => n.id === focusReaderNodeId);
   if (idx < 0) {
@@ -3859,6 +3942,9 @@ function renderFocusReader() {
   els.focusReaderBody.innerHTML = renderAnswerHtml(node.answerRaw || '', { interactive: false });
   els.btnFocusPrev.disabled = idx <= 0;
   els.btnFocusNext.disabled = idx >= nodes.length - 1;
+  if (els.btnFocusSpeak) {
+    els.btnFocusSpeak.hidden = !(typeof window !== 'undefined' && 'speechSynthesis' in window);
+  }
 }
 
 function openFocusReader(nodeId) {
@@ -3870,6 +3956,7 @@ function openFocusReader(nodeId) {
 }
 
 function closeFocusReader() {
+  stopFocusSpeech();
   if (!els.focusReaderModal) return;
   focusReaderNodeId = null;
   els.focusReaderModal.hidden = true;
@@ -3881,6 +3968,39 @@ function bindFocusReader() {
   els.btnCloseFocusReader?.addEventListener('click', closeFocusReader);
   els.focusReaderModal.addEventListener('click', (e) => {
     if (e.target === els.focusReaderModal) closeFocusReader();
+  });
+
+  els.btnFocusSpeak?.addEventListener('click', () => {
+    if (!('speechSynthesis' in window) || !state.board || !focusReaderNodeId) return;
+    if (els.btnFocusSpeak.classList.contains('is-speaking')) {
+      stopFocusSpeech();
+      return;
+    }
+    const node = (state.board.nodes || []).find((n) => n.id === focusReaderNodeId);
+    if (!node) return;
+    const text = cleanAnswerForMarkdown(node.answerRaw || '')
+      .replace(/[#*`>_~[\]()]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!text) return;
+    stopFocusSpeech();
+    const utter = new SpeechSynthesisUtterance(`${node.question || ''}。${text}`);
+    utter.lang = /[\u4e00-\u9fff]/.test(text) ? 'zh-CN' : 'en-US';
+    utter.onend = () => stopFocusSpeech();
+    utter.onerror = () => stopFocusSpeech();
+    els.btnFocusSpeak.classList.add('is-speaking');
+    els.btnFocusSpeak.textContent = '⏹ 停止';
+    window.speechSynthesis.speak(utter);
+  });
+
+  window.addEventListener('pagehide', stopFocusSpeech);
+
+  els.btnExportBoardJson?.addEventListener('click', downloadBoardJson);
+  els.btnImportBoardJson?.addEventListener('click', () => els.boardJsonFileInput?.click());
+  els.boardJsonFileInput?.addEventListener('change', async () => {
+    const file = els.boardJsonFileInput.files?.[0];
+    els.boardJsonFileInput.value = '';
+    if (file) await importBoardJsonFile(file);
   });
 
   const stepNode = (delta) => {

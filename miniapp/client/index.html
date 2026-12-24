@@ -494,6 +494,7 @@
           <div class="qf-reader-head">
             <span class="qf-reader-badge" id="focusReaderBadge">主线</span>
             <div class="qf-reader-nav">
+              <button type="button" class="qf-ghost-sm qf-speak-btn" id="btnFocusSpeak" title="语音朗读当前节正文">🔊 朗读</button>
               <button type="button" class="qf-ghost-sm" id="btnFocusPrev" title="上一节点 (←)">← 上一条</button>
               <button type="button" class="qf-ghost-sm" id="btnFocusNext" title="下一节点 (→)">下一条 →</button>
               <button type="button" class="qf-ghost-sm" id="btnCloseFocusReader" title="退出阅读 (Esc)">关闭</button>
@@ -600,6 +601,14 @@
             <div class="qf-settings-row">
               <span class="qf-settings-label">Intelligent UI（交互组件与沙箱演示）</span>
               <button type="button" class="qf-secondary-btn qf-iui-btn-sm" id="settingsIuiToggle" aria-pressed="true">已开启</button>
+            </div>
+            <div class="qf-settings-row">
+              <span class="qf-settings-label">画布 JSON 无损备份</span>
+              <div class="qf-reader-nav">
+                <button type="button" class="qf-secondary-btn qf-iui-btn-sm" id="btnExportBoardJson">导出 JSON</button>
+                <button type="button" class="qf-secondary-btn qf-iui-btn-sm" id="btnImportBoardJson">导入 JSON</button>
+                <input type="file" id="boardJsonFileInput" accept=".json,application/json" hidden />
+              </div>
             </div>
           </div>
 

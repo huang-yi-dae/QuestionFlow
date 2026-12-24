@@ -487,6 +487,75 @@ export async function start(context) {
         return;
       }
 
+      if (pathname === '/api/boards/import' && method === 'POST') {
+        if (!requireSignedIn()) return;
+        const body = await readJsonBody(request, 2 * 1024 * 1024);
+        const src = body?.board && typeof body.board === 'object' ? body.board : body;
+        if (!src || typeof src !== 'object' || !Array.isArray(src.nodes)) {
+          sendJson(response, 400, { error: 'INVALID_ARGUMENTS', message: '无效的 QuestionFlow 画布 JSON 备份文件' });
+          return;
+        }
+        const nowMs = Date.now();
+        const rawNodes = src.nodes.slice(0, 200);
+        const seenIds = new Set();
+        const safeNodes = [];
+        for (const n of rawNodes) {
+          if (!n || typeof n !== 'object') continue;
+          let id = typeof n.id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(n.id)
+            ? n.id
+            : `${n.kind === 'branch' ? 'b' : 'm'}_${randomUUID().replace(/-/g, '').slice(0, 8)}`;
+          if (seenIds.has(id)) {
+            id = `${n.kind === 'branch' ? 'b' : 'm'}_${randomUUID().replace(/-/g, '').slice(0, 8)}`;
+          }
+          seenIds.add(id);
+          const isTrunk = n.kind !== 'branch';
+          safeNodes.push({
+            id,
+            kind: isTrunk ? 'trunk' : 'branch',
+            parentId: typeof n.parentId === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(n.parentId) ? n.parentId : null,
+            trunkRootId: typeof n.trunkRootId === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(n.trunkRootId) ? n.trunkRootId : (isTrunk ? id : null),
+            anchorKeypoint: typeof n.anchorKeypoint === 'string' ? n.anchorKeypoint.slice(0, 80) : null,
+            mergedFromIds: Array.isArray(n.mergedFromIds)
+              ? n.mergedFromIds.filter((x) => typeof x === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(x)).slice(0, 50)
+              : [],
+            mergeMode: n.mergeMode === 'raw' ? 'raw' : n.mergeMode === 'squash' ? 'squash' : null,
+            mergedSummary: typeof n.mergedSummary === 'string' ? n.mergedSummary.slice(0, 8000) : null,
+            branchSessionId: isTrunk ? undefined : null,
+            branchSessionTurn: isTrunk ? undefined : 0,
+            question: String(n.question || '').slice(0, 4000),
+            answerRaw: String(n.answerRaw || '').slice(0, 60000),
+            keypoints: Array.isArray(n.keypoints)
+              ? n.keypoints.map((k) => String(k || '').trim()).filter(Boolean).slice(0, 32)
+              : [],
+            starred: Boolean(n.starred),
+            status: 'finished',
+            errorText: null,
+            modelUsed: typeof n.modelUsed === 'string' ? n.modelUsed.slice(0, 80) : '导入备份',
+            collapsedBranches: isTrunk ? Boolean(n.collapsedBranches) : undefined,
+            offsetDelta: isTrunk ? undefined : { dx: Number(n.offsetDelta?.dx) || 0, dy: Number(n.offsetDelta?.dy) || 0 },
+            createdAtMs: Number(n.createdAtMs) || nowMs,
+          });
+        }
+        const newBoard = {
+          schemaVersion: 1,
+          id: `board_${randomUUID().replace(/-/g, '').slice(0, 10)}`,
+          title: String(src.title || '导入的学习画布').trim().slice(0, 80) || '导入的学习画布',
+          createdAtMs: nowMs,
+          updatedAtMs: nowMs,
+          trunkDirection: src.trunkDirection === 'horizontal' ? 'horizontal' : 'vertical',
+          theme: src.theme === 'marker' ? 'marker' : 'blueprint',
+          viewMode: src.viewMode === 'radial' || src.viewMode === 'columns' ? src.viewMode : 'canvas',
+          mainSessionId: null,
+          models: { trunk: null, branch: null },
+          viewport: { x: 88, y: 64, k: 1 },
+          nodes: safeNodes,
+        };
+        await store.saveBoard(newBoard, { setActive: true });
+        const listing = await store.listBoards();
+        sendJson(response, 201, { board: newBoard, boards: listing.boards });
+        return;
+      }
+
       const boardMatch = pathname.match(/^\/api\/boards\/([a-zA-Z0-9_-]{1,64})$/);
       if (boardMatch) {
         const boardId = boardMatch[1];

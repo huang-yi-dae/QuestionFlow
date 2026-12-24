@@ -4608,6 +4608,12 @@ html.qf-case-html body.qf-case-page {
   color: #047857;
 }
 
+.qf-speak-btn.is-speaking {
+  color: var(--qf-indigo);
+  background: var(--qf-indigo-soft);
+  font-weight: 700;
+}
+
 .qf-card.branch .qf-card-tools {
   gap: 2px;
 }
