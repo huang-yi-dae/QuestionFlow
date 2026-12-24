@@ -13,6 +13,7 @@ import { buildSandboxedWidgetSrcdoc, hydrateIntelligentUi } from './intelligent-
 import { escapeHtml, renderAnswerHtml } from './kp-parser.mjs';
 import { compileBoardToMarkdown, safeMarkdownFilename } from './markdown-export.mjs';
 import { createOnboardingController } from './onboarding.mjs';
+import { buildFlashcardDeck, buildKeypointGlossary } from './study-tools.mjs';
 import { createWebAccountController } from './web-account-ui.mjs';
 
 /** @typedef {import('./client-api.js').MiniAppClientAPI} MiniAppClientAPI */
@@ -166,6 +167,18 @@ const els = {
   btnZoomReset: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomReset')),
   btnZoomIn: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomIn')),
   btnZoomFit: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomFit')),
+  keypointDrawer: /** @type {HTMLElement} */ (document.getElementById('keypointDrawer')),
+  tabKpIndex: /** @type {HTMLButtonElement} */ (document.getElementById('tabKpIndex')),
+  tabKpFlashcard: /** @type {HTMLButtonElement} */ (document.getElementById('tabKpFlashcard')),
+  btnCloseKpDrawer: /** @type {HTMLButtonElement} */ (document.getElementById('btnCloseKpDrawer')),
+  kpDrawerBody: /** @type {HTMLElement} */ (document.getElementById('kpDrawerBody')),
+  focusReaderModal: /** @type {HTMLElement} */ (document.getElementById('focusReaderModal')),
+  focusReaderBadge: /** @type {HTMLElement} */ (document.getElementById('focusReaderBadge')),
+  focusReaderTitle: /** @type {HTMLElement} */ (document.getElementById('focusReaderTitle')),
+  focusReaderBody: /** @type {HTMLElement} */ (document.getElementById('focusReaderBody')),
+  btnFocusPrev: /** @type {HTMLButtonElement} */ (document.getElementById('btnFocusPrev')),
+  btnFocusNext: /** @type {HTMLButtonElement} */ (document.getElementById('btnFocusNext')),
+  btnCloseFocusReader: /** @type {HTMLButtonElement} */ (document.getElementById('btnCloseFocusReader')),
   btnShareBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnShareBoard')),
   shareModal: /** @type {HTMLElement} */ (document.getElementById('shareModal')),
   shareState: /** @type {HTMLElement} */ (document.getElementById('shareState')),
@@ -861,6 +874,11 @@ function updateCardElement(node) {
       `<button type="button" class="qf-ghost-sm" data-action="delete-node" aria-label="删除节点" title="删除此节点及其子分支">删除</button>`,
     );
   }
+  if (node.answerRaw) {
+    tools.unshift(
+      `<button type="button" class="qf-ghost-sm" data-action="focus-read" title="沉浸式专注阅读本节">阅读</button>`,
+    );
+  }
 
   headEl.innerHTML = `<div class="qf-card-badges">${badges.join('')}</div><div class="qf-card-tools">${tools.join('')}</div>`;
 
@@ -1337,6 +1355,7 @@ function reconcileBoardDom() {
   renderModelSelects();
   syncMergeUiAndComposer();
   applyLayoutAndEdges();
+  renderKeypointDrawer();
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2314,6 +2333,11 @@ function bindEvents() {
       return;
     }
 
+    if (action === 'focus-read') {
+      openFocusReader(nodeId);
+      return;
+    }
+
     if (action === 'toggle-code-wrap') {
       const codeBlock = actionBtn.closest('.qf-code-block');
       if (codeBlock) {
@@ -3200,6 +3224,13 @@ function bindCommandPalette() {
     /** @type {typeof currentItems} */
     const actions = [
       {
+        id: 'act_kp_glossary',
+        title: '打开考点索引与闪卡自测',
+        sub: '快捷键 G · 查看全画布考点或进行 Anki 翻转自测',
+        badge: '学习',
+        run: () => openKeypointDrawer('index'),
+      },
+      {
         id: 'act_export_md',
         title: '导出 Markdown 知识笔记 (.md)',
         sub: '生成带 YAML Frontmatter 与主线/旁路层级的 Obsidian 兼容笔记',
@@ -3501,7 +3532,8 @@ function bindZoomHud() {
       !els.cmdPaletteModal?.hidden ||
       !els.authModal?.hidden ||
       !els.settingsModal?.hidden ||
-      !els.shareModal?.hidden
+      !els.shareModal?.hidden ||
+      !els.focusReaderModal?.hidden
     ) {
       return;
     }
@@ -3527,6 +3559,295 @@ function bindZoomHud() {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Keypoint Glossary Drawer & Anki Flashcards + Focus Reader Mode             */
+/* -------------------------------------------------------------------------- */
+
+let kpDrawerTab = 'index';
+let flashcardIdx = 0;
+let flashcardRevealed = false;
+const masteredFlashcards = new Set();
+/** @type {string | null} */
+let focusReaderNodeId = null;
+
+function renderKeypointDrawer() {
+  if (!els.keypointDrawer || els.keypointDrawer.hidden || !state.board) return;
+  const isFlash = kpDrawerTab === 'flashcard';
+  els.tabKpIndex.classList.toggle('is-active', !isFlash);
+  els.tabKpIndex.setAttribute('aria-selected', !isFlash ? 'true' : 'false');
+  els.tabKpFlashcard.classList.toggle('is-active', isFlash);
+  els.tabKpFlashcard.setAttribute('aria-selected', isFlash ? 'true' : 'false');
+
+  if (!isFlash) {
+    const items = buildKeypointGlossary(state.board);
+    if (items.length === 0) {
+      els.kpDrawerBody.innerHTML = `<div class="qf-cmd-empty">当前画布还没有提取到 &lt;kp&gt; 考点，先向主线提一个问题吧。</div>`;
+      return;
+    }
+    els.kpDrawerBody.innerHTML = items
+      .map(
+        (item) => `
+        <article class="qf-kp-item">
+          <div class="qf-kp-item-top">
+            <span class="qf-kp-term">${escapeHtml(item.term)}</span>
+            <span class="qf-kp-status ${item.explored ? 'is-done' : 'is-todo'}">${item.explored ? '已深挖' : '待深挖'} · ×${item.count}</span>
+          </div>
+          ${item.snippet ? `<p class="qf-kp-snippet">${escapeHtml(item.snippet)}</p>` : ''}
+          <div class="qf-kp-item-actions">
+            <button type="button" class="qf-ghost-sm" data-kp-jump="${escapeHtml(item.branchNodeId || item.firstNodeId)}">定位节点</button>
+            ${
+              item.explored
+                ? ''
+                : `<button type="button" class="qf-ghost-sm" data-kp-fork-node="${escapeHtml(item.firstNodeId)}" data-kp-fork-term="${escapeHtml(item.term)}">一键深挖</button>`
+            }
+          </div>
+        </article>`,
+      )
+      .join('');
+    return;
+  }
+
+  const deck = buildFlashcardDeck(state.board);
+  if (deck.length === 0) {
+    els.kpDrawerBody.innerHTML = `<div class="qf-cmd-empty">当前画布暂无可自测的追问或考点卡片。</div>`;
+    return;
+  }
+  if (flashcardIdx >= deck.length) flashcardIdx = 0;
+  const card = deck[flashcardIdx];
+  const masteredCount = deck.filter((c) => masteredFlashcards.has(c.id)).length;
+  const isMastered = masteredFlashcards.has(card.id);
+
+  els.kpDrawerBody.innerHTML = `
+    <div class="qf-fc-progress">
+      <span>第 <b>${flashcardIdx + 1}</b> / ${deck.length} 张</span>
+      <span>已掌握 <b>${masteredCount}</b> / ${deck.length}</span>
+    </div>
+    <article class="qf-fc-card">
+      <span class="qf-fc-tag">${escapeHtml(card.tag)}</span>
+      <div class="qf-fc-front">${escapeHtml(card.front)}</div>
+      ${
+        flashcardRevealed
+          ? `<div class="qf-fc-back">${escapeHtml(card.back)}</div>`
+          : ''
+      }
+      <div class="qf-fc-actions">
+        ${
+          !flashcardRevealed
+            ? `<button type="button" class="qf-primary-btn" data-fc-action="reveal">显示答案</button>`
+            : `<button type="button" class="qf-secondary-btn" data-fc-action="again">再复习</button>
+               <button type="button" class="qf-primary-btn" data-fc-action="mastered">${isMastered ? '✓ 已掌握 · 下一张' : '已掌握 · 下一张'}</button>`
+        }
+        <button type="button" class="qf-ghost-sm" data-kp-jump="${escapeHtml(card.nodeId)}">回到原卡片</button>
+      </div>
+    </article>
+  `;
+}
+
+function openKeypointDrawer(tab = 'index') {
+  if (!els.keypointDrawer) return;
+  kpDrawerTab = tab === 'flashcard' ? 'flashcard' : 'index';
+  flashcardRevealed = false;
+  els.keypointDrawer.hidden = false;
+  els.keypointDrawer.setAttribute('aria-hidden', 'false');
+  renderKeypointDrawer();
+}
+
+function closeKeypointDrawer() {
+  if (!els.keypointDrawer) return;
+  els.keypointDrawer.hidden = true;
+  els.keypointDrawer.setAttribute('aria-hidden', 'true');
+}
+
+function bindKeypointDrawer() {
+  if (!els.keypointDrawer) return;
+  els.statsSummary?.addEventListener('click', () => {
+    if (els.keypointDrawer.hidden) openKeypointDrawer('index');
+    else closeKeypointDrawer();
+  });
+  els.statsSummary?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (els.keypointDrawer.hidden) openKeypointDrawer('index');
+      else closeKeypointDrawer();
+    }
+  });
+  els.btnCloseKpDrawer?.addEventListener('click', closeKeypointDrawer);
+  els.tabKpIndex?.addEventListener('click', () => {
+    kpDrawerTab = 'index';
+    renderKeypointDrawer();
+  });
+  els.tabKpFlashcard?.addEventListener('click', () => {
+    kpDrawerTab = 'flashcard';
+    flashcardRevealed = false;
+    renderKeypointDrawer();
+  });
+
+  els.kpDrawerBody?.addEventListener('click', async (e) => {
+    const btn = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('button') : null);
+    if (!btn) return;
+
+    const jumpId = btn.getAttribute('data-kp-jump');
+    if (jumpId) {
+      jumpToNodeById(jumpId);
+      return;
+    }
+
+    const forkNodeId = btn.getAttribute('data-kp-fork-node');
+    const forkTerm = btn.getAttribute('data-kp-fork-term');
+    if (forkNodeId && forkTerm) {
+      closeKeypointDrawer();
+      state.forkDrafts.set(forkNodeId, { anchorKeypoint: forkTerm, text: '' });
+      await submitBranchFork(forkNodeId, `请结合上文，深入解释一下「${forkTerm}」的核心原理与常见误区？`);
+      return;
+    }
+
+    const fcAction = btn.getAttribute('data-fc-action');
+    if (fcAction && state.board) {
+      const deck = buildFlashcardDeck(state.board);
+      if (deck.length === 0) return;
+      const cur = deck[flashcardIdx];
+      if (fcAction === 'reveal') {
+        flashcardRevealed = true;
+      } else if (fcAction === 'mastered') {
+        if (cur) masteredFlashcards.add(cur.id);
+        flashcardIdx = (flashcardIdx + 1) % deck.length;
+        flashcardRevealed = false;
+      } else if (fcAction === 'again') {
+        if (cur) masteredFlashcards.delete(cur.id);
+        flashcardIdx = (flashcardIdx + 1) % deck.length;
+        flashcardRevealed = false;
+      }
+      renderKeypointDrawer();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !els.keypointDrawer.hidden) {
+      closeKeypointDrawer();
+      return;
+    }
+    if (isEditableElement(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (
+      !els.cmdPaletteModal?.hidden ||
+      !els.authModal?.hidden ||
+      !els.settingsModal?.hidden ||
+      !els.shareModal?.hidden ||
+      !els.focusReaderModal?.hidden
+    ) {
+      return;
+    }
+    if (e.key === ' ' && !els.keypointDrawer.hidden && kpDrawerTab === 'flashcard' && !flashcardRevealed) {
+      e.preventDefault();
+      flashcardRevealed = true;
+      renderKeypointDrawer();
+      return;
+    }
+    if (e.key === 'g' || e.key === 'G') {
+      if (els.keypointDrawer.hidden) openKeypointDrawer('index');
+      else closeKeypointDrawer();
+    }
+  });
+}
+
+function renderFocusReader() {
+  if (!els.focusReaderModal || !state.board || !focusReaderNodeId) return;
+  const nodes = state.board.nodes || [];
+  const idx = nodes.findIndex((n) => n.id === focusReaderNodeId);
+  if (idx < 0) {
+    closeFocusReader();
+    return;
+  }
+  const node = nodes[idx];
+  els.focusReaderBadge.textContent =
+    node.kind === 'trunk'
+      ? `主线 · 第 ${idx + 1} / ${nodes.length} 节`
+      : `旁路追问${node.anchorKeypoint ? ` · ${node.anchorKeypoint}` : ''} · ${idx + 1} / ${nodes.length}`;
+  els.focusReaderTitle.textContent = node.question || '未命名节点';
+  els.focusReaderBody.innerHTML = renderAnswerHtml(node.answerRaw || '', { interactive: false });
+  els.btnFocusPrev.disabled = idx <= 0;
+  els.btnFocusNext.disabled = idx >= nodes.length - 1;
+}
+
+function openFocusReader(nodeId) {
+  if (!els.focusReaderModal || !state.board) return;
+  focusReaderNodeId = nodeId;
+  els.focusReaderModal.hidden = false;
+  els.focusReaderModal.setAttribute('aria-hidden', 'false');
+  renderFocusReader();
+}
+
+function closeFocusReader() {
+  if (!els.focusReaderModal) return;
+  focusReaderNodeId = null;
+  els.focusReaderModal.hidden = true;
+  els.focusReaderModal.setAttribute('aria-hidden', 'true');
+}
+
+function bindFocusReader() {
+  if (!els.focusReaderModal) return;
+  els.btnCloseFocusReader?.addEventListener('click', closeFocusReader);
+  els.focusReaderModal.addEventListener('click', (e) => {
+    if (e.target === els.focusReaderModal) closeFocusReader();
+  });
+
+  const stepNode = (delta) => {
+    if (!state.board || !focusReaderNodeId) return;
+    const nodes = state.board.nodes || [];
+    const idx = nodes.findIndex((n) => n.id === focusReaderNodeId);
+    const nextIdx = idx + delta;
+    if (nextIdx >= 0 && nextIdx < nodes.length) {
+      focusReaderNodeId = nodes[nextIdx].id;
+      renderFocusReader();
+    }
+  };
+
+  els.btnFocusPrev?.addEventListener('click', () => stepNode(-1));
+  els.btnFocusNext?.addEventListener('click', () => stepNode(1));
+
+  els.focusReaderBody?.addEventListener('click', async (e) => {
+    const btn = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('button[data-action]') : null);
+    if (!btn) return;
+    const action = btn.getAttribute('data-action');
+    if (action === 'toggle-code-wrap') {
+      const block = btn.closest('.qf-code-block');
+      if (block) {
+        const wrapped = block.classList.toggle('is-wrap');
+        btn.classList.toggle('is-active', wrapped);
+      }
+      return;
+    }
+    if (action === 'copy-code') {
+      const codeText = btn.closest('.qf-code-block')?.querySelector('pre > code')?.textContent || '';
+      if (!codeText) return;
+      try {
+        await navigator.clipboard.writeText(codeText);
+        btn.textContent = '✓ 已复制';
+        btn.classList.add('is-copied');
+        setTimeout(() => {
+          btn.textContent = '复制';
+          btn.classList.remove('is-copied');
+        }, 1800);
+      } catch {
+        showToast('复制失败，请手动复制');
+      }
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (els.focusReaderModal.hidden) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeFocusReader();
+    } else if (e.key === 'ArrowLeft' && !isEditableElement(e.target)) {
+      e.preventDefault();
+      stepNode(-1);
+    } else if (e.key === 'ArrowRight' && !isEditableElement(e.target)) {
+      e.preventDefault();
+      stepNode(1);
+    }
+  });
+}
+
+/* -------------------------------------------------------------------------- */
 /* Bootstrap                                                                  */
 /* -------------------------------------------------------------------------- */
 
@@ -3536,6 +3857,8 @@ async function bootstrap() {
   bindMinimapEvents();
   bindCommandPalette();
   bindZoomHud();
+  bindKeypointDrawer();
+  bindFocusReader();
   try {
     const [rt, data] = await Promise.all([
       apiFetch('/api/runtime').catch(() => ({ mode: 'host' })),

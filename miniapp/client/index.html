@@ -26,7 +26,13 @@
             />
           </div>
 
-          <div class="qf-stats-pill" id="statsSummary" role="status" aria-live="polite">
+          <div
+            class="qf-stats-pill is-clickable"
+            id="statsSummary"
+            role="button"
+            tabindex="0"
+            title="点击打开考点索引与闪卡自测 (G)"
+          >
             <span>主线 <b id="statTrunkCount">0</b></span>
             <span class="qf-sep">·</span>
             <span>小段 <b id="statBranchCount">0</b></span>
@@ -430,6 +436,34 @@
             </div>
           </aside>
         </main>
+      </div>
+
+      <!-- Keypoint Glossary & Anki Flashcard Drawer (Right Slide-Over) -->
+      <aside class="qf-kp-drawer" id="keypointDrawer" aria-label="考点索引与闪卡自测" aria-hidden="true" hidden>
+        <div class="qf-kp-drawer-head">
+          <div class="qf-segmented" role="tablist" aria-label="学习模式切换">
+            <button type="button" class="qf-seg-btn is-active" id="tabKpIndex" role="tab" aria-selected="true">考点索引</button>
+            <button type="button" class="qf-seg-btn" id="tabKpFlashcard" role="tab" aria-selected="false">闪卡自测</button>
+          </div>
+          <button type="button" class="qf-ghost-sm" id="btnCloseKpDrawer" aria-label="关闭考点抽屉">关闭</button>
+        </div>
+        <div class="qf-kp-drawer-body" id="kpDrawerBody"></div>
+      </aside>
+
+      <!-- Readwise-Style Card Focus Reader Modal -->
+      <div class="qf-modal-backdrop" id="focusReaderModal" aria-hidden="true" hidden>
+        <section class="qf-modal-card qf-reader-card" role="dialog" aria-modal="true" aria-labelledby="focusReaderTitle">
+          <div class="qf-reader-head">
+            <span class="qf-reader-badge" id="focusReaderBadge">主线</span>
+            <div class="qf-reader-nav">
+              <button type="button" class="qf-ghost-sm" id="btnFocusPrev" title="上一节点 (←)">← 上一条</button>
+              <button type="button" class="qf-ghost-sm" id="btnFocusNext" title="下一节点 (→)">下一条 →</button>
+              <button type="button" class="qf-ghost-sm" id="btnCloseFocusReader" title="退出阅读 (Esc)">关闭</button>
+            </div>
+          </div>
+          <h2 class="qf-reader-title" id="focusReaderTitle"></h2>
+          <div class="qf-reader-body" id="focusReaderBody"></div>
+        </section>
       </div>
 
       <!-- Global Command & Node Jump Palette (Ctrl/Cmd + K) -->
