@@ -555,6 +555,9 @@ export async function start(context) {
               if (typeof patch.collapsedBranches === 'boolean' && node.kind === 'trunk') {
                 node.collapsedBranches = patch.collapsedBranches;
               }
+              if (typeof patch.starred === 'boolean') {
+                node.starred = patch.starred;
+              }
               if (patch.offsetDelta && typeof patch.offsetDelta === 'object') {
                 const dx = Number(patch.offsetDelta.dx) || 0;
                 const dy = Number(patch.offsetDelta.dy) || 0;

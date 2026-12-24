@@ -4559,3 +4559,66 @@ html.qf-case-html body.qf-case-page {
   border-radius: 4px;
   box-shadow: 5px 5px 0 #111318;
 }
+
+/* ========================================================================== */
+/* Blank Board Starter Prompt Pills & Card Copy / Starred Accent              */
+/* ========================================================================== */
+
+.qf-starter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.qf-starter-pills[hidden] {
+  display: none;
+}
+
+.qf-starter-pill {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--mcode-border-strong);
+  background: var(--mcode-surface-muted);
+  color: var(--mcode-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.qf-starter-pill:hover,
+.qf-starter-pill:focus-visible {
+  border-color: var(--qf-indigo);
+  background: var(--qf-indigo-soft);
+  color: var(--qf-indigo);
+}
+
+.qf-card.is-starred {
+  box-shadow: 0 0 0 1.5px rgba(217, 119, 6, 0.55), 0 8px 22px rgba(217, 119, 6, 0.08);
+}
+
+.qf-star-btn.is-on {
+  color: #d97706;
+  font-weight: 700;
+}
+
+.qf-ghost-sm.is-copied {
+  color: #047857;
+}
+
+.qf-card.branch .qf-card-tools {
+  gap: 2px;
+}
+
+.qf-card.branch .qf-card-tools .qf-ghost-sm {
+  padding: 0 5px;
+  font-size: 11px;
+}
+
+[data-skin='marker'] .qf-starter-pill {
+  border: 1.5px solid #111318;
+  border-radius: 4px;
+  background: #fff8cc;
+}

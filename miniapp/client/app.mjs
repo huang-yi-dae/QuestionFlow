@@ -12,6 +12,7 @@ import {
 import { buildSandboxedWidgetSrcdoc, hydrateIntelligentUi } from './intelligent-ui.mjs';
 import { escapeHtml, renderAnswerHtml } from './kp-parser.mjs';
 import {
+  cleanAnswerForMarkdown,
   compileBoardToMarkdown,
   compileBoardToSvg,
   safeMarkdownFilename,
@@ -143,6 +144,7 @@ const els = {
   composerModeText: /** @type {HTMLElement} */ (document.getElementById('composerModeText')),
   btnSelectLatestBranches: /** @type {HTMLButtonElement} */ (document.getElementById('btnSelectLatestBranches')),
   composerMergePreview: /** @type {HTMLElement} */ (document.getElementById('composerMergePreview')),
+  starterPromptPills: /** @type {HTMLElement} */ (document.getElementById('starterPromptPills')),
   trunkForm: /** @type {HTMLFormElement} */ (document.getElementById('trunkForm')),
   trunkAttachmentsBar: /** @type {HTMLElement} */ (document.getElementById('trunkAttachmentsBar')),
   trunkFileInput: /** @type {HTMLInputElement} */ (document.getElementById('trunkFileInput')),
@@ -884,10 +886,14 @@ function updateCardElement(node) {
     );
   }
   if (node.answerRaw) {
+    const isStarred = Boolean(node.starred);
     tools.unshift(
+      `<button type="button" class="qf-ghost-sm qf-star-btn${isStarred ? ' is-on' : ''}" data-action="toggle-star" aria-pressed="${isStarred ? 'true' : 'false'}" title="${isStarred ? '取消星标收藏' : '星标收藏此节点（Ctrl+K 优先展示）'}">${isStarred ? '★' : '☆'}</button>`,
+      `<button type="button" class="qf-ghost-sm" data-action="copy-answer" title="复制本节回答（Markdown）">复制</button>`,
       `<button type="button" class="qf-ghost-sm" data-action="focus-read" title="沉浸式专注阅读本节">阅读</button>`,
     );
   }
+  el.classList.toggle('is-starred', Boolean(node.starred));
 
   headEl.innerHTML = `<div class="qf-card-badges">${badges.join('')}</div><div class="qf-card-tools">${tools.join('')}</div>`;
 
@@ -1425,6 +1431,9 @@ function syncMergeUiAndComposer() {
 
   // Quick "Select all branches of latest trunk" button
   els.btnSelectLatestBranches.hidden = latestTrunkBranches.length === 0 || count > 0;
+  if (els.starterPromptPills) {
+    els.starterPromptPills.hidden = nodes.length > 0;
+  }
   if (els.zoomHud) {
     els.zoomHud.classList.toggle('is-above-dock', count > 0);
   }
@@ -2339,6 +2348,50 @@ function bindEvents() {
       }
       delete card.dataset.forceBranchMode;
       await submitBranchFork(nodeId);
+      return;
+    }
+
+    if (action === 'toggle-star') {
+      node.starred = !node.starred;
+      updateCardElement(node);
+      apiFetch(`/api/boards/${encodeURIComponent(state.board.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          nodeUpdates: [{ id: nodeId, starred: node.starred }],
+        }),
+      }).catch(() => {});
+      return;
+    }
+
+    if (action === 'copy-answer') {
+      const cleanMd = cleanAnswerForMarkdown(node.answerRaw || '');
+      if (!cleanMd) return;
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(cleanMd);
+        copied = true;
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = cleanMd;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          copied = document.execCommand('copy');
+        } catch {}
+        ta.remove();
+      }
+      if (copied) {
+        actionBtn.textContent = '✓ 已复制';
+        actionBtn.classList.add('is-copied');
+        setTimeout(() => {
+          actionBtn.textContent = '复制';
+          actionBtn.classList.remove('is-copied');
+        }, 1800);
+      } else {
+        showToast('复制失败，请手动复制');
+      }
       return;
     }
 
@@ -3346,7 +3399,8 @@ function bindCommandPalette() {
         if (!q || searchBlob.includes(q)) {
           nodeItems.push({
             id: `node_${n.id}`,
-            title: question,
+            starred: Boolean(n.starred),
+            title: `${n.starred ? '★ ' : ''}${question}`,
             sub: kps ? `考点：${kps}` : answerPreview || '跳转到该节点',
             badge: n.kind === 'trunk' ? `主线 ${String(trunkIdx).padStart(2, '0')}` : (n.anchorKeypoint ? `旁路 · ${n.anchorKeypoint.slice(0, 8)}` : '旁路'),
             badgeCls: n.kind === 'trunk' ? 'is-trunk' : 'is-branch',
@@ -3354,6 +3408,7 @@ function bindCommandPalette() {
           });
         }
       }
+      nodeItems.sort((a, b) => Number(Boolean(b.starred)) - Number(Boolean(a.starred)));
     }
 
     /** @type {typeof currentItems} */
@@ -3936,6 +3991,24 @@ function bindShortcutsModal() {
   });
 }
 
+function bindStarterPromptPills() {
+  if (!els.starterPromptPills) return;
+  els.starterPromptPills.addEventListener('click', (e) => {
+    const btn = /** @type {HTMLElement | null} */ (
+      e.target instanceof Element ? e.target.closest('.qf-starter-pill[data-prompt]') : null
+    );
+    if (!btn) return;
+    const tpl = btn.getAttribute('data-prompt') || '';
+    if (!tpl) return;
+    els.trunkQuestionInput.value = tpl;
+    els.trunkQuestionInput.focus();
+    const caretPos = tpl.indexOf('「」');
+    if (caretPos >= 0) {
+      els.trunkQuestionInput.setSelectionRange(caretPos + 1, caretPos + 1);
+    }
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /* Bootstrap                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -3949,6 +4022,7 @@ async function bootstrap() {
   bindKeypointDrawer();
   bindFocusReader();
   bindShortcutsModal();
+  bindStarterPromptPills();
   try {
     const [rt, data] = await Promise.all([
       apiFetch('/api/runtime').catch(() => ({ mode: 'host' })),

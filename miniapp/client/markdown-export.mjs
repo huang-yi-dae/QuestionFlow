@@ -121,8 +121,9 @@ export function compileBoardToMarkdown(board) {
     const kids = childrenByParent.get(parentId) || [];
     for (const kid of kids) {
       const headingHashes = '#'.repeat(Math.min(6, depth + 2));
+      const starMark = kid.starred ? '★ ' : '';
       const anchor = kid.anchorKeypoint ? ` [${kid.anchorKeypoint}]` : '';
-      lines.push(`${headingHashes} ↳ 旁路追问${anchor}：${String(kid.question || '').trim()}`);
+      lines.push(`${headingHashes} ${starMark}↳ 旁路追问${anchor}：${String(kid.question || '').trim()}`);
       lines.push('');
       const ans = cleanAnswerForMarkdown(kid.answerRaw);
       if (ans) {
@@ -134,7 +135,8 @@ export function compileBoardToMarkdown(board) {
 
   trunks.forEach((trunk, idx) => {
     const num = String(idx + 1).padStart(2, '0');
-    lines.push(`## 主线 ${num} · ${String(trunk.question || '').trim()}`);
+    const starMark = trunk.starred ? '★ ' : '';
+    lines.push(`## ${starMark}主线 ${num} · ${String(trunk.question || '').trim()}`);
     lines.push('');
     if (trunk.mergedSummary) {
       lines.push('> **并入本轮主线的分支认知摘要：**');
