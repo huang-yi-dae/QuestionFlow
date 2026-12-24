@@ -4,7 +4,9 @@ import test from 'node:test';
 import {
   cleanAnswerForMarkdown,
   compileBoardToMarkdown,
+  compileBoardToSvg,
   safeMarkdownFilename,
+  safeSvgFilename,
 } from '../miniapp/client/markdown-export.mjs';
 import { createStarterBoard } from '../miniapp/node/store.mjs';
 
@@ -44,4 +46,18 @@ test('compileBoardToMarkdown emits YAML frontmatter and hierarchical trunk/branc
   assert.ok(!md.includes('<kp>'));
 
   assert.equal(safeMarkdownFilename('深入/理解:递归?*"测试"'), '深入-理解-递归-测试.md');
+});
+
+test('compileBoardToSvg outputs valid vector SVG with Blueprint/Marker styles and escaped XML', () => {
+  const board = createStarterBoard();
+  board.title = '递归 & <调用栈>';
+  const svg = compileBoardToSvg(board);
+
+  assert.ok(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'));
+  assert.ok(svg.endsWith('</svg>'));
+  assert.ok(svg.includes('递归 &amp; &lt;调用栈&gt;'), 'must XML-escape title');
+  assert.ok(svg.includes('主线 01'));
+  assert.ok(svg.includes('旁路 · 调用栈帧'));
+  assert.ok(svg.includes('<path d="M '), 'should emit bezier edges');
+  assert.equal(safeSvgFilename('递归 & <调用栈>'), '递归-&-调用栈.svg');
 });

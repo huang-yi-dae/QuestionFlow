@@ -409,6 +409,8 @@
             <button type="button" class="qf-zoom-btn" id="btnZoomIn" title="放大 (Ctrl+=)" aria-label="放大画布">+</button>
             <span class="qf-zoom-sep" aria-hidden="true"></span>
             <button type="button" class="qf-zoom-btn is-fit" id="btnZoomFit" title="全景适应所有节点 (Shift+1)" aria-label="全景适应画布">适应</button>
+            <span class="qf-zoom-sep" aria-hidden="true"></span>
+            <button type="button" class="qf-zoom-btn" id="btnZoomHelp" title="快捷键速查 (?)" aria-label="快捷键速查">?</button>
           </div>
 
           <!-- Interactive Spatial Minimap (Bottom-Right) -->
@@ -436,6 +438,34 @@
             </div>
           </aside>
         </main>
+      </div>
+
+      <!-- Keyboard Shortcuts Cheat Sheet Modal (?) -->
+      <div class="qf-modal-backdrop" id="shortcutsModal" aria-hidden="true" hidden>
+        <section class="qf-modal-card qf-shortcuts-card" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
+          <div class="qf-modal-head">
+            <h2 id="shortcutsModalTitle" class="qf-modal-title">快捷键速查</h2>
+            <button type="button" class="qf-ghost-sm" id="btnCloseShortcuts">关闭</button>
+          </div>
+          <div class="qf-shortcuts-grid">
+            <div class="qf-shortcut-group">
+              <h3>搜索与学习</h3>
+              <div class="qf-shortcut-row"><span>全局搜索与命令面板</span><kbd>Ctrl+K</kbd></div>
+              <div class="qf-shortcut-row"><span>考点索引与闪卡自测</span><kbd>G</kbd></div>
+              <div class="qf-shortcut-row"><span>闪卡翻面查看答案</span><kbd>Space</kbd></div>
+              <div class="qf-shortcut-row"><span>专注阅读切换上下节</span><kbd>← / →</kbd></div>
+              <div class="qf-shortcut-row"><span>划选正文任意文本</span><kbd>划词追问</kbd></div>
+            </div>
+            <div class="qf-shortcut-group">
+              <h3>画布与导航</h3>
+              <div class="qf-shortcut-row"><span>全景适应所有节点</span><kbd>Shift+1</kbd></div>
+              <div class="qf-shortcut-row"><span>缩放 / 重置 100%</span><kbd>Ctrl ± / 0</kbd></div>
+              <div class="qf-shortcut-row"><span>折叠或展开小地图</span><kbd>M</kbd></div>
+              <div class="qf-shortcut-row"><span>新建 / 历史 / 设置</span><kbd>Alt+N / H / ,</kbd></div>
+              <div class="qf-shortcut-row"><span>自由套索圈选小段</span><kbd>右键拖拽</kbd></div>
+            </div>
+          </div>
+        </section>
       </div>
 
       <!-- Keypoint Glossary & Anki Flashcard Drawer (Right Slide-Over) -->
@@ -512,6 +542,7 @@
             <button type="button" class="qf-secondary-btn" id="btnCopyShareLink">复制链接</button>
             <button type="button" class="qf-secondary-btn" id="btnCopyShareMarkdown">复制 Markdown</button>
             <button type="button" class="qf-secondary-btn" id="btnDownloadBoardMd">下载 .md 笔记</button>
+            <button type="button" class="qf-secondary-btn" id="btnDownloadBoardSvg">下载 .svg 导图</button>
           </div>
           <div class="qf-share-actions qf-share-actions-split">
             <button type="button" class="qf-ghost-sm" id="btnOpenSharePage">打开案例页</button>

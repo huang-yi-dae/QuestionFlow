@@ -11,7 +11,12 @@ import {
 } from './canvas-layout-lasso.mjs';
 import { buildSandboxedWidgetSrcdoc, hydrateIntelligentUi } from './intelligent-ui.mjs';
 import { escapeHtml, renderAnswerHtml } from './kp-parser.mjs';
-import { compileBoardToMarkdown, safeMarkdownFilename } from './markdown-export.mjs';
+import {
+  compileBoardToMarkdown,
+  compileBoardToSvg,
+  safeMarkdownFilename,
+  safeSvgFilename,
+} from './markdown-export.mjs';
 import { createOnboardingController } from './onboarding.mjs';
 import { buildFlashcardDeck, buildKeypointGlossary } from './study-tools.mjs';
 import { createWebAccountController } from './web-account-ui.mjs';
@@ -189,6 +194,10 @@ const els = {
   btnCopyShareLink: /** @type {HTMLButtonElement} */ (document.getElementById('btnCopyShareLink')),
   btnCopyShareMarkdown: /** @type {HTMLButtonElement} */ (document.getElementById('btnCopyShareMarkdown')),
   btnDownloadBoardMd: /** @type {HTMLButtonElement} */ (document.getElementById('btnDownloadBoardMd')),
+  btnDownloadBoardSvg: /** @type {HTMLButtonElement} */ (document.getElementById('btnDownloadBoardSvg')),
+  btnZoomHelp: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomHelp')),
+  shortcutsModal: /** @type {HTMLElement} */ (document.getElementById('shortcutsModal')),
+  btnCloseShortcuts: /** @type {HTMLButtonElement} */ (document.getElementById('btnCloseShortcuts')),
   btnRailSearch: /** @type {HTMLButtonElement} */ (document.getElementById('btnRailSearch')),
   cmdPaletteModal: /** @type {HTMLElement} */ (document.getElementById('cmdPaletteModal')),
   cmdPaletteInput: /** @type {HTMLInputElement} */ (document.getElementById('cmdPaletteInput')),
@@ -3148,6 +3157,22 @@ function bindMinimapEvents() {
 /* Smart Markdown Export & Global Command / Node Jump Palette (Ctrl/Cmd + K)  */
 /* -------------------------------------------------------------------------- */
 
+function downloadBoardSvg() {
+  if (!state.board) return;
+  const svg = compileBoardToSvg(state.board, state.layout?.boxes || null);
+  const filename = safeSvgFilename(state.board.title || 'QuestionFlow-Map');
+  const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`已导出矢量思维导图：${filename}`);
+}
+
 function downloadBoardMarkdown() {
   if (!state.board) return;
   const md = compileBoardToMarkdown(state.board);
@@ -3229,6 +3254,20 @@ function bindCommandPalette() {
         sub: '快捷键 G · 查看全画布考点或进行 Anki 翻转自测',
         badge: '学习',
         run: () => openKeypointDrawer('index'),
+      },
+      {
+        id: 'act_export_svg',
+        title: '导出矢量思维导图 (.svg)',
+        sub: '生成无损缩放的主线/旁路拓扑矢量图',
+        badge: '导出',
+        run: () => downloadBoardSvg(),
+      },
+      {
+        id: 'act_shortcuts',
+        title: '查看快捷键速查表 (?)',
+        sub: '一览所有键盘快捷键与画布手势',
+        badge: '帮助',
+        run: () => openShortcutsModal(),
       },
       {
         id: 'act_export_md',
@@ -3847,6 +3886,56 @@ function bindFocusReader() {
   });
 }
 
+function openShortcutsModal() {
+  if (!els.shortcutsModal) return;
+  els.shortcutsModal.hidden = false;
+  els.shortcutsModal.setAttribute('aria-hidden', 'false');
+}
+
+function closeShortcutsModal() {
+  if (!els.shortcutsModal) return;
+  els.shortcutsModal.hidden = true;
+  els.shortcutsModal.setAttribute('aria-hidden', 'true');
+}
+
+function bindShortcutsModal() {
+  els.btnDownloadBoardSvg?.addEventListener('click', downloadBoardSvg);
+  els.btnZoomHelp?.addEventListener('click', () => {
+    if (els.shortcutsModal?.hidden) openShortcutsModal();
+    else closeShortcutsModal();
+  });
+  els.btnCloseShortcuts?.addEventListener('click', closeShortcutsModal);
+  els.shortcutsModal?.addEventListener('click', (e) => {
+    if (e.target === els.shortcutsModal) closeShortcutsModal();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.shortcutsModal && !els.shortcutsModal.hidden) {
+      e.preventDefault();
+      closeShortcutsModal();
+      return;
+    }
+    if (isEditableElement(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+      if (els.shortcutsModal && !els.shortcutsModal.hidden) {
+        e.preventDefault();
+        closeShortcutsModal();
+        return;
+      }
+      if (
+        !els.cmdPaletteModal?.hidden ||
+        !els.authModal?.hidden ||
+        !els.settingsModal?.hidden ||
+        !els.shareModal?.hidden ||
+        !els.focusReaderModal?.hidden
+      ) {
+        return;
+      }
+      e.preventDefault();
+      openShortcutsModal();
+    }
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /* Bootstrap                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -3859,6 +3948,7 @@ async function bootstrap() {
   bindZoomHud();
   bindKeypointDrawer();
   bindFocusReader();
+  bindShortcutsModal();
   try {
     const [rt, data] = await Promise.all([
       apiFetch('/api/runtime').catch(() => ({ mode: 'host' })),
