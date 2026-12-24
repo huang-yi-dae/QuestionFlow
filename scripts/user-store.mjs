@@ -482,7 +482,10 @@ export function createUserStore({ dataDir, env = process.env, kvStore = null }) 
         await ensureLoaded();
         const usernameKey = cleanName.toLowerCase();
         const user = Object.values(db.users).find((u) => u && u.usernameKey === usernameKey);
-        if (!user || !user.passwordSalt || !user.passwordHash) {
+        if (!user) {
+          throw makeError('USER_NOT_FOUND', '未找到该账号', 404);
+        }
+        if (!user.passwordSalt || !user.passwordHash) {
           throw makeError('INVALID_CREDENTIALS', '用户名或密码不正确', 401);
         }
         const computed = Buffer.from(derivePasswordHash(rawPassword, user.passwordSalt), 'hex');

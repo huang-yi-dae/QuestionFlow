@@ -80,12 +80,12 @@ export function createWebAccountController({
   function setAuthTab(tab) {
     state.authTab = tab === 'register' ? 'register' : 'login';
     const isReg = state.authTab === 'register';
-    els.tabAuthLogin.classList.toggle('is-active', !isReg);
-    els.tabAuthLogin.setAttribute('aria-selected', !isReg ? 'true' : 'false');
-    els.tabAuthRegister.classList.toggle('is-active', isReg);
-    els.tabAuthRegister.setAttribute('aria-selected', isReg ? 'true' : 'false');
-    els.authModalTitle.textContent = isReg ? '注册 QuestionFlow（送 20 次免费）' : '登录 QuestionFlow';
-    els.btnSubmitAuth.textContent = isReg ? '注册并开始' : '登录';
+    els.authModalTitle.textContent = isReg ? '未找到该账号，是否立即注册？' : '登录 QuestionFlow';
+    if (els.authModalSub) {
+      els.authModalSub.hidden = !isReg;
+    }
+    els.btnCancelAuth.textContent = isReg ? '返回登录' : '以游客身份登录';
+    els.btnSubmitAuth.textContent = isReg ? '确认注册' : '登录';
     els.authPasswordInput.setAttribute('autocomplete', isReg ? 'new-password' : 'current-password');
     els.authErrorText.hidden = true;
   }
@@ -127,7 +127,7 @@ export function createWebAccountController({
     const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
     if (code === 'AUTH_REQUIRED' && isWebMode()) {
       state.pendingAfterAuth = retryCallback;
-      openAuthModal('register', err instanceof Error ? err.message : undefined);
+      openAuthModal('login', err instanceof Error ? err.message : undefined);
       return;
     }
     if (code === 'QUOTA_EXCEEDED' && isWebMode()) {
@@ -304,9 +304,14 @@ export function createWebAccountController({
       }
     });
 
-    els.tabAuthLogin.addEventListener('click', () => setAuthTab('login'));
-    els.tabAuthRegister.addEventListener('click', () => setAuthTab('register'));
-    els.btnCancelAuth.addEventListener('click', closeAuthModal);
+    els.btnCancelAuth.addEventListener('click', () => {
+      if (state.authTab === 'register') {
+        setAuthTab('login');
+        els.authUsernameInput.focus();
+      } else {
+        closeAuthModal();
+      }
+    });
     els.authModal.addEventListener('click', (e) => {
       if (e.target === els.authModal) closeAuthModal();
     });
@@ -330,6 +335,12 @@ export function createWebAccountController({
         state.pendingAfterAuth = null;
         if (nextFn) nextFn();
       } catch (err) {
+        const errCode = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
+        if (state.authTab === 'login' && errCode === 'USER_NOT_FOUND') {
+          setAuthTab('register');
+          els.btnSubmitAuth.focus();
+          return;
+        }
         els.authErrorText.textContent = err instanceof Error ? err.message : '登录失败';
         els.authErrorText.hidden = false;
       } finally {

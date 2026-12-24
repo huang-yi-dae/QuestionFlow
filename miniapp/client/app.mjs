@@ -171,8 +171,7 @@ const els = {
   // Web Mode Modals (hidden in MiniMax Code Host)
   authModal: /** @type {HTMLElement} */ (document.getElementById('authModal')),
   authModalTitle: /** @type {HTMLElement} */ (document.getElementById('authModalTitle')),
-  tabAuthLogin: /** @type {HTMLButtonElement} */ (document.getElementById('tabAuthLogin')),
-  tabAuthRegister: /** @type {HTMLButtonElement} */ (document.getElementById('tabAuthRegister')),
+  authModalSub: /** @type {HTMLElement} */ (document.getElementById('authModalSub')),
   authForm: /** @type {HTMLFormElement} */ (document.getElementById('authForm')),
   authUsernameInput: /** @type {HTMLInputElement} */ (document.getElementById('authUsernameInput')),
   authPasswordInput: /** @type {HTMLInputElement} */ (document.getElementById('authPasswordInput')),
@@ -826,9 +825,6 @@ function updateCardElement(node) {
       : `折叠 ${directOrDeepBranches.length} 个小段`;
     tools.push(
       `<button type="button" class="qf-ghost-sm" data-action="toggle-collapse">${escapeHtml(colLabel)}</button>`,
-    );
-    tools.push(
-      `<button type="button" class="qf-select-chip" data-action="select-trunk-branches" title="将该主线节点下的所有追问小段一键加入合并列表">全选本节小段</button>`,
     );
   }
   if (node.kind === 'branch' && node.status !== 'streaming') {
@@ -1585,15 +1581,18 @@ async function submitTrunkTurn(questionText) {
 /**
  * Submit an isolated Branch Micro-Node turn from `parentNodeId`.
  * @param {string} parentNodeId
+ * @param {string | null} [overrideQuestion]
  */
-async function submitBranchFork(parentNodeId) {
+async function submitBranchFork(parentNodeId, overrideQuestion = null) {
   if (!state.board) return;
   const cardEl = cardElements.get(parentNodeId);
   const inputEl = /** @type {HTMLInputElement | null} */ (
     cardEl?.querySelector('.qf-fork-input') || null
   );
   const draft = state.forkDrafts.get(parentNodeId) || { anchorKeypoint: null, text: '' };
-  const question = (inputEl ? inputEl.value : draft.text).trim();
+  const question = (
+    overrideQuestion !== null ? overrideQuestion : inputEl ? inputEl.value : draft.text
+  ).trim();
   if (!question) {
     inputEl?.focus();
     return;
@@ -1817,7 +1816,7 @@ function bindEvents() {
       openApiConfigModal({ focusCustom });
     } else {
       state.pendingAfterAuth = () => openApiConfigModal({ focusCustom });
-      openAuthModal('register');
+      openAuthModal('login');
     }
   };
   els.btnSettingsRowDefault.addEventListener('click', () => openModelChannelFromSettings());
@@ -2287,13 +2286,53 @@ function bindEvents() {
     }
 
     if (action === 'focus-fork') {
-      card.dataset.forceBranchMode = '1';
-      const inputEl = /** @type {HTMLInputElement | null} */ (card.querySelector('.qf-fork-input'));
-      if (inputEl) {
-        inputEl.placeholder = '输入针对本节的旁路追问小问题…';
-        inputEl.focus();
-        inputEl.select();
+      const sideEl = /** @type {HTMLElement | null} */ (card.querySelector('.qf-card-side-actions'));
+      if (!sideEl) return;
+      const existingPop = sideEl.querySelector('.qf-side-fork-popover');
+      if (existingPop) {
+        existingPop.remove();
+        return;
       }
+      document.querySelectorAll('.qf-side-fork-popover').forEach((el) => el.remove());
+
+      const pop = document.createElement('div');
+      pop.className = 'qf-side-fork-popover';
+      pop.innerHTML = `<input type="text" class="qf-side-fork-input" placeholder="输入追问问题，按 Enter 发送…" aria-label="旁路追问输入框" />`;
+      const popInput = /** @type {HTMLInputElement} */ (pop.querySelector('.qf-side-fork-input'));
+
+      pop.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      pop.addEventListener('click', (ev) => ev.stopPropagation());
+      popInput.addEventListener('keydown', async (ev) => {
+        if (ev.key === 'Escape') {
+          ev.stopPropagation();
+          pop.remove();
+          return;
+        }
+        if (ev.key === 'Enter' && !ev.shiftKey) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const q = popInput.value.trim();
+          if (!q) return;
+          popInput.disabled = true;
+          pop.remove();
+          await submitBranchFork(nodeId, q);
+        }
+      });
+
+      const onOutside = (ev) => {
+        if (!pop.isConnected) {
+          document.removeEventListener('pointerdown', onOutside, true);
+          return;
+        }
+        const target = /** @type {Node | null} */ (ev.target);
+        if (target && (pop.contains(target) || sideEl.contains(target))) return;
+        pop.remove();
+        document.removeEventListener('pointerdown', onOutside, true);
+      };
+      document.addEventListener('pointerdown', onOutside, true);
+
+      sideEl.appendChild(pop);
+      popInput.focus();
       return;
     }
 
@@ -2301,17 +2340,6 @@ function bindEvents() {
       if (state.selectedBranchIds.has(nodeId)) state.selectedBranchIds.delete(nodeId);
       else state.selectedBranchIds.add(nodeId);
       syncMergeUiAndComposer();
-      return;
-    }
-
-    if (action === 'select-trunk-branches') {
-      for (const n of state.board.nodes) {
-        if (n.kind === 'branch' && n.trunkRootId === nodeId) {
-          state.selectedBranchIds.add(n.id);
-        }
-      }
-      syncMergeUiAndComposer();
-      els.mergeQuestionInput.focus();
       return;
     }
 

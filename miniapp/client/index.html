@@ -85,7 +85,7 @@
             hidden
             title="登录或注册账号（新账号赠送 20 次默认模型免费对话）"
           >
-            登录 / 注册
+            登录/注册 · 20次
           </button>
 
           <button
@@ -479,18 +479,14 @@
         </section>
       </div>
 
-      <!-- Web Mode: Lightweight Auth Modal (Login / Register) -->
+      <!-- Web Mode: Lightweight Auth Modal (Login first; auto-prompts Register when account not found) -->
       <div class="qf-modal-backdrop" id="authModal" aria-hidden="true" hidden>
         <section class="qf-modal-card qf-auth-card" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
           <div class="qf-modal-head">
             <h2 id="authModalTitle" class="qf-modal-title">登录 QuestionFlow</h2>
-            <div class="qf-segmented" role="tablist" aria-label="登录或注册">
-              <button type="button" class="qf-seg-btn is-active" id="tabAuthLogin" role="tab" aria-selected="true">登录</button>
-              <button type="button" class="qf-seg-btn" id="tabAuthRegister" role="tab" aria-selected="false">注册 · 送20次</button>
-            </div>
           </div>
-          <p class="qf-modal-sub">
-            新账号默认赠送 <b>20 次</b> 默认模型免费对话，并可随时通过 TokenDance 或自定义 API 接入自己的模型。
+          <p class="qf-modal-sub" id="authModalSub" hidden>
+            未找到该账号，确认后将使用当前用户名和密码创建新账号（默认赠送 <b>20 次</b> 免费对话）。
           </p>
           <form class="qf-auth-form" id="authForm">
             <label class="qf-field">
@@ -503,7 +499,7 @@
             </label>
             <div class="qf-form-error" id="authErrorText" role="alert" hidden></div>
             <div class="qf-modal-actions">
-              <button type="button" class="qf-secondary-btn" id="btnCancelAuth">稍后再说</button>
+              <button type="button" class="qf-secondary-btn" id="btnCancelAuth">以游客身份登录</button>
               <button type="submit" class="qf-primary-btn" id="btnSubmitAuth">登录</button>
             </div>
           </form>
