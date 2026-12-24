@@ -36,9 +36,11 @@
 - 用户绑定的 TokenDance Key 与自定义 API Key 使用 **AES-256-GCM** 加密保存于 `<dataDir>/users-auth.json`（主密钥取自 `AUTH_SECRET` 或自动生成的 `<dataDir>/auth-secret.key`），任何接口永不回传明文 Key。
 - Web 端通过内部进程签名头（`x-qf-bridge-secret` + `x-qf-actor-id`）将登录用户透传给核心服务，实现按账号隔离 `<dataDir>/users/<userId>/` 画布数据与 SSE 广播；未登录游客可只读浏览示例画布与 `/s/:code` 分享页，发起写操作/提问返回 `401 AUTH_REQUIRED`。
 
-### 2.2 20 次免费额度与模型分层
+### 2.2 游客 5 次体验、注册 20 次免费额度与每日 10 次自动补充
 
-- 站点默认模型（`source: 'site'`）默认向每个新账号提供 **20 次免费对话**（可通过 `FREE_QUOTA_LIMIT` 覆盖）。
+- **游客模式（`POST /api/auth/guest`）**：点击「以游客身份登录」签发隔离的游客会话（`gst_*`），默认赠送 **5 次** 站点模型免费对话（可通过 `GUEST_QUOTA_LIMIT` 覆盖）；用完后返回 `402 QUOTA_EXCEEDED` 并引导注册正式账号。
+- **注册账号初始额度**：站点默认模型（`source: 'site'`）向每个新注册账号赠送 **20 次** 免费对话（可通过 `FREE_QUOTA_LIMIT` 覆盖）。
+- **每日 10 次自动补充**：当注册账号的 20 次初始额度全部用完后，从次日起每天（按 UTC+8 自然日 0 点重置）自动获得 **10 次** 免费对话额度（可通过 `DAILY_QUOTA_LIMIT` 覆盖）。
 - 计费规则：主线与旁路成功完成（`status === 'finished'`）各计 1 次；Squash 内部前置提炼、生成报错或手动中止不扣次；内存维护 `inFlightFreeTurns` 防止并发超发；达上限时 `POST /api/boards/:id/ask` 直接返回 `402 QUOTA_EXCEEDED`。
 - 用户接入的 **TokenDance（`providerId: 'user-tokendance'`）** 与 **自定义 OpenAI 兼容 API（`providerId: 'user-custom:<id>'`）** 完全不消耗站点免费额度，且在顶栏主线/小段下拉框分组展示、支持自由混搭。
 

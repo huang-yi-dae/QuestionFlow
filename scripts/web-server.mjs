@@ -110,6 +110,11 @@ export async function createWebHandler(opts = {}) {
   const abortRoot = new AbortController();
   const internalPort = await findFreePort();
 
+  /** @param {string | null | undefined} actorId */
+  function isAccountActor(actorId) {
+    return Boolean(actorId && (actorId.startsWith('usr_') || actorId.startsWith('gst_')));
+  }
+
   /**
    * Build the effective model catalog for a given Web user (site default + TokenDance + user custom APIs).
    * @param {string | null | undefined} actorId
@@ -125,7 +130,7 @@ export async function createWebHandler(opts = {}) {
     const userOwnModels = [];
     let account = null;
 
-    if (actorId && actorId.startsWith('usr_')) {
+    if (isAccountActor(actorId)) {
       account = await userStore.getAccountById(actorId);
       if (account?.tokendance?.connected) {
         const tdList = await tdOAuth.listModels();
@@ -368,7 +373,7 @@ export async function createWebHandler(opts = {}) {
 
         /** @type {{ release: (commit: boolean) => Promise<any> } | null} */
         let quotaReservation = null;
-        if (actorId && actorId.startsWith('usr_') && target.source === 'site' && !isInternalPrepass) {
+        if (isAccountActor(actorId) && target.source === 'site' && !isInternalPrepass) {
           quotaReservation = await userStore.reserveFreeTurn(actorId);
         }
 
@@ -494,6 +499,8 @@ export async function createWebHandler(opts = {}) {
       customApiEnabled: true,
       tokendanceEnabled: true,
       freeQuotaLimit: userStore.defaultFreeQuotaLimit,
+      guestQuotaLimit: userStore.defaultGuestQuotaLimit,
+      dailyQuotaLimit: userStore.defaultDailyQuotaLimit,
       authenticated: Boolean(account),
       user: account?.user || null,
       quota: account?.quota || null,
@@ -643,6 +650,19 @@ export async function createWebHandler(opts = {}) {
           maxAge: 30 * 24 * 60 * 60,
         });
         sendJson(res, 200, await buildRuntimeStatus(result.account), { 'set-cookie': cookie });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/guest') {
+        const result = await userStore.createGuestSession();
+        const cookie = serializeCookie(SESSION_COOKIE_NAME, result.sessionToken, {
+          httpOnly: true,
+          sameSite: 'Lax',
+          secure: isSecureReq(req),
+          path: '/',
+          maxAge: 30 * 24 * 60 * 60,
+        });
+        sendJson(res, 201, await buildRuntimeStatus(result.account), { 'set-cookie': cookie });
         return;
       }
 
@@ -1000,9 +1020,12 @@ export async function createWebHandler(opts = {}) {
         if (target.source === 'site') {
           const check = await userStore.checkFreeQuota(account.user.id);
           if (!check.allowed) {
+            const msg = account.user.isGuest
+              ? `游客体验额度（${check.quota.limit} 次）已用完，注册账号赠送 ${userStore.defaultFreeQuotaLimit} 次免费对话，用完后每日再送 ${userStore.defaultDailyQuotaLimit} 次。`
+              : `免费对话额度（${check.quota.limit} 次）已用完，明日 0 点将自动补充 ${userStore.defaultDailyQuotaLimit} 次每日额度，或立即接入 TokenDance / 自定义 API。`;
             sendJson(res, 402, {
               error: 'QUOTA_EXCEEDED',
-              message: `免费体验额度（${check.quota.limit} 次）已用完，请升级、接入 TokenDance 或配置自定义 API。`,
+              message: msg,
               quota: check.quota,
             });
             return;

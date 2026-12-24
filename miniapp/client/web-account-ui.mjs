@@ -45,6 +45,16 @@ export function createWebAccountController({
     if (!state.runtime.authenticated) {
       els.btnModelHub.hidden = true;
       els.btnUserMenu.hidden = true;
+      els.btnOpenAuth.textContent = '登录/注册 · 20次';
+      els.btnOpenAuth.hidden = false;
+      return;
+    }
+
+    const q = state.runtime.quota || { used: 0, limit: 20, remaining: 20, pool: 'welcome', dailyLimit: 10 };
+    if (state.runtime.user?.isGuest) {
+      els.btnModelHub.hidden = true;
+      els.btnUserMenu.hidden = true;
+      els.btnOpenAuth.textContent = `游客 ${q.remaining}/${q.limit} · 注册送20次`;
       els.btnOpenAuth.hidden = false;
       return;
     }
@@ -58,7 +68,6 @@ export function createWebAccountController({
 
     const trunkSel = state.board?.models?.trunk || state.defaultModel;
     const provId = trunkSel?.providerId || '';
-    const q = state.runtime.quota || { used: 0, limit: 20, remaining: 20 };
 
     els.btnModelHub.classList.remove('is-low', 'is-exhausted', 'is-byok');
     if (provId === 'user-tokendance') {
@@ -68,7 +77,8 @@ export function createWebAccountController({
       els.btnModelHub.textContent = '自定义 API · 管理';
       els.btnModelHub.classList.add('is-byok');
     } else {
-      els.btnModelHub.textContent = `免费 ${q.remaining}/${q.limit} · 接入API`;
+      const prefix = q.pool === 'daily' ? '今日免费' : '免费';
+      els.btnModelHub.textContent = `${prefix} ${q.remaining}/${q.limit} · 接入API`;
       if (q.remaining <= 0) {
         els.btnModelHub.classList.add('is-exhausted');
       } else if (q.remaining <= 3) {
@@ -80,9 +90,15 @@ export function createWebAccountController({
   function setAuthTab(tab) {
     state.authTab = tab === 'register' ? 'register' : 'login';
     const isReg = state.authTab === 'register';
+    const gLimit = state.runtime.guestQuotaLimit ?? 5;
+    const wLimit = state.runtime.freeQuotaLimit ?? 20;
+    const dLimit = state.runtime.dailyQuotaLimit ?? 10;
     els.authModalTitle.textContent = isReg ? '未找到该账号，是否立即注册？' : '登录 QuestionFlow';
     if (els.authModalSub) {
-      els.authModalSub.hidden = !isReg;
+      els.authModalSub.hidden = false;
+      els.authModalSub.innerHTML = isReg
+        ? `该账号尚未注册，确认后将创建新账号：赠送 <b>${wLimit} 次</b> 免费对话，全部用完后每日再送 <b>${dLimit} 次</b>。`
+        : `游客享 <b>${gLimit} 次</b> 对话额度；注册送 <b>${wLimit} 次</b> 额度，全部用完后每日再送 <b>${dLimit} 次</b>。`;
     }
     els.btnCancelAuth.textContent = isReg ? '返回登录' : '以游客身份登录';
     els.btnSubmitAuth.textContent = isReg ? '确认注册' : '登录';
@@ -110,9 +126,15 @@ export function createWebAccountController({
 
   function openQuotaModal() {
     if (!isWebMode()) return;
-    const q = state.runtime.quota || { used: 20, limit: 20, remaining: 0 };
-    els.quotaModalTitle.textContent = `免费体验额度已用完（${q.used} / ${q.limit}）`;
-    els.quotaModalDesc.textContent = `默认模型的 ${q.limit} 次免费对话已用完。你可以选择升级，或通过 TokenDance 快速接入多模型继续对话。`;
+    const q = state.runtime.quota || { used: 20, limit: 20, remaining: 0, dailyLimit: 10, welcomeLimit: 20 };
+    const isGuest = Boolean(state.runtime.user?.isGuest);
+    if (isGuest) {
+      els.quotaModalTitle.textContent = `游客免费额度已用完（${q.used} / ${q.limit}）`;
+      els.quotaModalDesc.textContent = `游客 ${q.limit} 次体验已用完。注册账号立即赠送 ${q.welcomeLimit || 20} 次免费对话，用完后每日再送 ${q.dailyLimit || 10} 次！`;
+    } else {
+      els.quotaModalTitle.textContent = `免费体验额度已用完（${q.used} / ${q.limit}）`;
+      els.quotaModalDesc.textContent = `当前免费对话额度已用完。明日 0 点将自动补充 ${q.dailyLimit || 10} 次每日免费额度，你也可以通过 TokenDance 或自定义 API 立即继续对话。`;
+    }
     els.quotaUpgradeNotice.hidden = true;
     els.quotaModal.hidden = false;
     els.quotaModal.setAttribute('aria-hidden', 'false');
@@ -304,12 +326,33 @@ export function createWebAccountController({
       }
     });
 
-    els.btnCancelAuth.addEventListener('click', () => {
+    els.btnCancelAuth.addEventListener('click', async () => {
       if (state.authTab === 'register') {
         setAuthTab('login');
         els.authUsernameInput.focus();
-      } else {
+        return;
+      }
+      if (state.runtime.authenticated && state.runtime.user?.isGuest) {
         closeAuthModal();
+        return;
+      }
+      els.btnCancelAuth.disabled = true;
+      try {
+        await apiFetch('/api/auth/guest', { method: 'POST' });
+        closeAuthModal();
+        await reloadFullWorkspaceAfterAuth();
+        const gLimit = state.runtime.guestQuotaLimit ?? 5;
+        const wLimit = state.runtime.freeQuotaLimit ?? 20;
+        const dLimit = state.runtime.dailyQuotaLimit ?? 10;
+        showToast(`已以游客身份登录，赠送 ${gLimit} 次对话额度（注册送 ${wLimit} 次，用完后每日送 ${dLimit} 次）`, 4200);
+        const nextFn = state.pendingAfterAuth;
+        state.pendingAfterAuth = null;
+        if (nextFn) nextFn();
+      } catch (err) {
+        els.authErrorText.textContent = err instanceof Error ? err.message : '游客登录失败';
+        els.authErrorText.hidden = false;
+      } finally {
+        els.btnCancelAuth.disabled = false;
       }
     });
     els.authModal.addEventListener('click', (e) => {

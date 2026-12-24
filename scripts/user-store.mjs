@@ -24,6 +24,8 @@ import { maskApiKey, parseModelList } from './provider-registry.mjs';
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_FREE_QUOTA_LIMIT = 20;
+const DEFAULT_GUEST_QUOTA_LIMIT = 5;
+const DEFAULT_DAILY_QUOTA_LIMIT = 10;
 
 /**
  * Create an error with a structured `.code` property.
@@ -183,15 +185,27 @@ async function writeAtomic(filePath, content) {
  *   dataDir: string,
  *   env?: Record<string, string | undefined>,
  *   kvStore?: { get: (k: string) => Promise<any>, set: (k: string, v: any) => Promise<void> } | null,
+ *   nowFn?: () => number,
  * }} options
  */
-export function createUserStore({ dataDir, env = process.env, kvStore = null }) {
+export function createUserStore({ dataDir, env = process.env, kvStore = null, nowFn = Date.now }) {
   const authFilePath = join(dataDir, 'users-auth.json');
   const secretKeyPath = join(dataDir, 'auth-secret.key');
   const KV_AUTH_KEY = 'auth/users-auth';
   const parsedLimit = Number.parseInt(String(env.FREE_QUOTA_LIMIT ?? DEFAULT_FREE_QUOTA_LIMIT), 10);
   const defaultFreeQuotaLimit =
     Number.isFinite(parsedLimit) && parsedLimit >= 0 ? parsedLimit : DEFAULT_FREE_QUOTA_LIMIT;
+  const parsedGuestLimit = Number.parseInt(String(env.GUEST_QUOTA_LIMIT ?? DEFAULT_GUEST_QUOTA_LIMIT), 10);
+  const defaultGuestQuotaLimit =
+    Number.isFinite(parsedGuestLimit) && parsedGuestLimit >= 0 ? parsedGuestLimit : DEFAULT_GUEST_QUOTA_LIMIT;
+  const parsedDailyLimit = Number.parseInt(String(env.DAILY_QUOTA_LIMIT ?? DEFAULT_DAILY_QUOTA_LIMIT), 10);
+  const defaultDailyQuotaLimit =
+    Number.isFinite(parsedDailyLimit) && parsedDailyLimit >= 0 ? parsedDailyLimit : DEFAULT_DAILY_QUOTA_LIMIT;
+
+  /** UTC+8 calendar day key (`YYYY-MM-DD`) for daily quota reset */
+  function getTodayKey() {
+    return new Date(nowFn() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  }
 
   /** @type {Buffer | null} */
   let masterKey = null;
@@ -330,18 +344,75 @@ export function createUserStore({ dataDir, env = process.env, kvStore = null }) 
   }
 
   /**
+   * Build public quota snapshot for a user (guest 5-turn pool, welcome 20-turn pool, or daily 10-turn pool).
    * @param {any} user
    */
   function buildQuotaSnapshot(user) {
-    const limit = Number.isFinite(user.freeQuotaLimit) ? user.freeQuotaLimit : defaultFreeQuotaLimit;
-    const used = Math.max(0, Number(user.freeQuotaUsed) || 0);
     const inFlight = inFlightFreeTurns.get(user.id) || 0;
+    if (user.isGuest) {
+      const limit = Number.isFinite(user.freeQuotaLimit)
+        ? Number(user.freeQuotaLimit)
+        : defaultGuestQuotaLimit;
+      const used = Math.max(0, Number(user.freeQuotaUsed) || 0);
+      return {
+        used,
+        limit,
+        remaining: Math.max(0, limit - used),
+        inFlight,
+        plan: 'guest',
+        pool: 'guest',
+        dailyLimit: 0,
+        welcomeLimit: defaultFreeQuotaLimit,
+        guestLimit: defaultGuestQuotaLimit,
+      };
+    }
+
+    const welcomeLimit = Number.isFinite(user.freeQuotaLimit)
+      ? Number(user.freeQuotaLimit)
+      : defaultFreeQuotaLimit;
+    const welcomeUsed = Math.max(0, Number(user.freeQuotaUsed) || 0);
+    const today = getTodayKey();
+
+    if (welcomeUsed < welcomeLimit) {
+      return {
+        used: welcomeUsed,
+        limit: welcomeLimit,
+        remaining: Math.max(0, welcomeLimit - welcomeUsed),
+        inFlight,
+        plan: user.plan || 'free',
+        pool: 'welcome',
+        dailyLimit: defaultDailyQuotaLimit,
+        welcomeLimit,
+        guestLimit: defaultGuestQuotaLimit,
+      };
+    }
+
+    const exhaustedDate = typeof user.welcomeExhaustedDate === 'string' ? user.welcomeExhaustedDate : today;
+    if (defaultDailyQuotaLimit > 0 && today > exhaustedDate) {
+      const dailyUsed = user.dailyQuotaDate === today ? Math.max(0, Number(user.dailyQuotaUsed) || 0) : 0;
+      return {
+        used: dailyUsed,
+        limit: defaultDailyQuotaLimit,
+        remaining: Math.max(0, defaultDailyQuotaLimit - dailyUsed),
+        inFlight,
+        plan: user.plan || 'free',
+        pool: 'daily',
+        dailyLimit: defaultDailyQuotaLimit,
+        welcomeLimit,
+        guestLimit: defaultGuestQuotaLimit,
+      };
+    }
+
     return {
-      used,
-      limit,
-      remaining: Math.max(0, limit - used),
+      used: welcomeUsed,
+      limit: welcomeLimit,
+      remaining: 0,
       inFlight,
       plan: user.plan || 'free',
+      pool: 'welcome',
+      dailyLimit: defaultDailyQuotaLimit,
+      welcomeLimit,
+      guestLimit: defaultGuestQuotaLimit,
     };
   }
 
@@ -376,6 +447,7 @@ export function createUserStore({ dataDir, env = process.env, kvStore = null }) 
       user: {
         id: user.id,
         username: user.username,
+        isGuest: Boolean(user.isGuest),
         createdAtMs: user.createdAtMs,
       },
       quota: buildQuotaSnapshot(user),
@@ -414,6 +486,43 @@ export function createUserStore({ dataDir, env = process.env, kvStore = null }) 
   return {
     get defaultFreeQuotaLimit() {
       return defaultFreeQuotaLimit;
+    },
+    get defaultGuestQuotaLimit() {
+      return defaultGuestQuotaLimit;
+    },
+    get defaultDailyQuotaLimit() {
+      return defaultDailyQuotaLimit;
+    },
+
+    /**
+     * Create an isolated guest trial session (default 5 free turns).
+     */
+    async createGuestSession() {
+      return withLock(async () => {
+        await ensureLoaded();
+        const userId = `gst_${randomBytes(6).toString('hex')}`;
+        const now = nowFn();
+        const user = {
+          id: userId,
+          username: '游客',
+          usernameKey: userId,
+          isGuest: true,
+          createdAtMs: now,
+          plan: 'guest',
+          freeQuotaLimit: defaultGuestQuotaLimit,
+          freeQuotaUsed: 0,
+          tokendance: null,
+          customProviders: {},
+        };
+        db.users[userId] = user;
+        const { sessionToken, expiresAtMs } = issueSessionFor(userId);
+        await persist();
+        return {
+          account: buildAccountSnapshot(user),
+          sessionToken,
+          expiresAtMs,
+        };
+      });
     },
 
     /**
@@ -572,11 +681,10 @@ export function createUserStore({ dataDir, env = process.env, kvStore = null }) 
       }
       const quota = buildQuotaSnapshot(user);
       if (quota.used + quota.inFlight >= quota.limit) {
-        const err = makeError(
-          'QUOTA_EXCEEDED',
-          `免费体验额度（${quota.limit} 次）已用完，请升级、接入 TokenDance 或配置自定义 API。`,
-          402,
-        );
+        const msg = user.isGuest
+          ? `游客体验额度（${quota.limit} 次）已用完，注册账号赠送 ${defaultFreeQuotaLimit} 次免费对话，用完后每日再送 ${defaultDailyQuotaLimit} 次。`
+          : `免费对话额度（${quota.limit} 次）已用完，明日 0 点将自动补充 ${defaultDailyQuotaLimit} 次每日额度，或立即接入 TokenDance / 自定义 API。`;
+        const err = makeError('QUOTA_EXCEEDED', msg, 402);
         // @ts-ignore
         err.quota = quota;
         throw err;
@@ -596,7 +704,27 @@ export function createUserStore({ dataDir, env = process.env, kvStore = null }) 
             await ensureLoaded();
             const current = db.users[userId];
             if (current) {
-              current.freeQuotaUsed = Math.max(0, Number(current.freeQuotaUsed) || 0) + 1;
+              if (current.isGuest) {
+                current.freeQuotaUsed = Math.max(0, Number(current.freeQuotaUsed) || 0) + 1;
+              } else {
+                const wLimit = Number.isFinite(current.freeQuotaLimit)
+                  ? Number(current.freeQuotaLimit)
+                  : defaultFreeQuotaLimit;
+                const wUsed = Math.max(0, Number(current.freeQuotaUsed) || 0);
+                const today = getTodayKey();
+                if (wUsed < wLimit) {
+                  current.freeQuotaUsed = wUsed + 1;
+                  if (current.freeQuotaUsed >= wLimit && !current.welcomeExhaustedDate) {
+                    current.welcomeExhaustedDate = today;
+                  }
+                } else {
+                  if (current.dailyQuotaDate !== today) {
+                    current.dailyQuotaDate = today;
+                    current.dailyQuotaUsed = 0;
+                  }
+                  current.dailyQuotaUsed = Math.max(0, Number(current.dailyQuotaUsed) || 0) + 1;
+                }
+              }
               await persist();
             }
             const nextInFlight = Math.max(0, (inFlightFreeTurns.get(userId) || 1) - 1);

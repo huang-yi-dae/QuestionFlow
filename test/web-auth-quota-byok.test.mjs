@@ -638,3 +638,70 @@ test('MiniMax Code Host mode stays auth-free, quota-free and passes zero extra a
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('Guest gets 5 turns; registered user gets 20 welcome turns then 10 daily turns after exhaustion', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'qf-daily-quota-'));
+  try {
+    let fakeNowMs = Date.parse('2026-12-24T04:00:00Z'); // 12:00 UTC+8 Day 1
+    const store = createUserStore({
+      dataDir: dir,
+      env: { AUTH_SECRET: 'daily-test-secret', FREE_QUOTA_LIMIT: '20', GUEST_QUOTA_LIMIT: '5', DAILY_QUOTA_LIMIT: '10' },
+      nowFn: () => fakeNowMs,
+    });
+
+    // 1. Guest gets 5 turns, 6th rejected with QUOTA_EXCEEDED
+    const guest = await store.createGuestSession();
+    assert.equal(guest.account.user.isGuest, true);
+    assert.equal(guest.account.quota.pool, 'guest');
+    assert.equal(guest.account.quota.limit, 5);
+    assert.equal(guest.account.quota.remaining, 5);
+    for (let i = 0; i < 5; i++) {
+      const r = await store.reserveFreeTurn(guest.account.user.id);
+      await r.release(true);
+    }
+    await assert.rejects(
+      () => store.reserveFreeTurn(guest.account.user.id),
+      (err) => err.code === 'QUOTA_EXCEEDED',
+    );
+
+    // 2. Registered user gets 20 welcome turns on Day 1
+    const reg = await store.register({ username: 'daily_user', password: 'password123' });
+    assert.equal(reg.account.user.isGuest, false);
+    assert.equal(reg.account.quota.pool, 'welcome');
+    assert.equal(reg.account.quota.limit, 20);
+    for (let i = 0; i < 20; i++) {
+      const r = await store.reserveFreeTurn(reg.account.user.id);
+      await r.release(true);
+    }
+    // Exhausted on Day 1 -> 402
+    await assert.rejects(
+      () => store.reserveFreeTurn(reg.account.user.id),
+      (err) => err.code === 'QUOTA_EXCEEDED',
+    );
+
+    // 3. Advance to Day 2 -> automatically gets 10 daily turns
+    fakeNowMs += 24 * 60 * 60 * 1000;
+    const day2Account = await store.getAccountById(reg.account.user.id);
+    assert.equal(day2Account.quota.pool, 'daily');
+    assert.equal(day2Account.quota.limit, 10);
+    assert.equal(day2Account.quota.remaining, 10);
+    for (let i = 0; i < 10; i++) {
+      const r = await store.reserveFreeTurn(reg.account.user.id);
+      await r.release(true);
+    }
+    // Exhausted on Day 2 -> 402
+    await assert.rejects(
+      () => store.reserveFreeTurn(reg.account.user.id),
+      (err) => err.code === 'QUOTA_EXCEEDED',
+    );
+
+    // 4. Advance to Day 3 -> automatically gets 10 daily turns again
+    fakeNowMs += 24 * 60 * 60 * 1000;
+    const day3Account = await store.getAccountById(reg.account.user.id);
+    assert.equal(day3Account.quota.pool, 'daily');
+    assert.equal(day3Account.quota.limit, 10);
+    assert.equal(day3Account.quota.remaining, 10);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
