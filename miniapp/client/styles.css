@@ -1040,13 +1040,58 @@ select:focus-visible {
   overflow: hidden;
 }
 
-.qf-code-lang {
-  padding: 3px 10px;
-  font-family: var(--qf-font-mono);
-  font-size: 11px;
-  color: var(--mcode-text-muted);
+.qf-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 4px 10px;
   background: var(--mcode-bg-secondary);
   border-bottom: 1px solid var(--mcode-border);
+}
+
+.qf-code-lang {
+  font-family: var(--qf-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mcode-text-muted);
+}
+
+.qf-code-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.qf-code-btn {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--mcode-border);
+  border-radius: 5px;
+  background: var(--mcode-surface);
+  color: var(--mcode-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.qf-code-btn:hover,
+.qf-code-btn:focus-visible {
+  border-color: var(--qf-indigo);
+  color: var(--qf-indigo);
+}
+
+.qf-code-btn.is-active {
+  background: var(--qf-indigo-soft);
+  border-color: var(--qf-indigo-border);
+  color: var(--qf-indigo);
+}
+
+.qf-code-btn.is-copied {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #047857;
 }
 
 .qf-code-block pre {
@@ -1056,6 +1101,12 @@ select:focus-visible {
   font-family: var(--qf-font-mono);
   font-size: 12.5px;
   line-height: 1.55;
+}
+
+.qf-code-block.is-wrap pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: hidden;
 }
 
 /* Interactive Keypoint `<kp>` Highlight Button */
@@ -4129,5 +4180,97 @@ html.qf-case-html body.qf-case-page {
   .qf-card.is-jump-highlight {
     animation: none;
     box-shadow: 0 0 0 4px rgba(29, 78, 216, 0.25);
+  }
+}
+
+/* ========================================================================== */
+/* Floating Zoom Controls HUD (Bottom-Left)                                   */
+/* ========================================================================== */
+
+.qf-zoom-hud {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--mcode-border-strong);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(22, 28, 45, 0.1);
+  transition: bottom 150ms ease;
+}
+
+.qf-zoom-hud.is-above-dock {
+  bottom: 136px;
+}
+
+.qf-zoom-hud[hidden] {
+  display: none;
+}
+
+.qf-zoom-btn,
+.qf-zoom-readout {
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mcode-text);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.qf-zoom-btn {
+  width: 26px;
+  font-size: 14px;
+}
+
+.qf-zoom-btn.is-fit {
+  width: auto;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.qf-zoom-readout {
+  min-width: 44px;
+  padding: 0 5px;
+  font-family: var(--qf-font-mono);
+  font-size: 11.5px;
+  color: var(--mcode-text-muted);
+}
+
+.qf-zoom-btn:hover,
+.qf-zoom-readout:hover,
+.qf-zoom-btn:focus-visible,
+.qf-zoom-readout:focus-visible {
+  background: var(--qf-indigo-soft);
+  color: var(--qf-indigo);
+}
+
+.qf-zoom-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--mcode-border);
+  margin: 0 2px;
+}
+
+[data-skin='marker'] .qf-zoom-hud {
+  border: 2px solid #111318;
+  border-radius: 4px;
+  box-shadow: 3px 3px 0 #111318;
+  background: #ffffff;
+}
+
+@media (max-width: 900px) {
+  .qf-zoom-hud {
+    display: none;
   }
 }

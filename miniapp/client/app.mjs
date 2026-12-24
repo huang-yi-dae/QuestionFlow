@@ -161,6 +161,11 @@ const els = {
   btnToggleMinimap: /** @type {HTMLButtonElement} */ (document.getElementById('btnToggleMinimap')),
   minimapBody: /** @type {HTMLElement} */ (document.getElementById('minimapBody')),
   minimapSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ (document.getElementById('minimapSvg'))),
+  zoomHud: /** @type {HTMLElement} */ (document.getElementById('zoomHud')),
+  btnZoomOut: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomOut')),
+  btnZoomReset: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomReset')),
+  btnZoomIn: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomIn')),
+  btnZoomFit: /** @type {HTMLButtonElement} */ (document.getElementById('btnZoomFit')),
   btnShareBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnShareBoard')),
   shareModal: /** @type {HTMLElement} */ (document.getElementById('shareModal')),
   shareState: /** @type {HTMLElement} */ (document.getElementById('shareState')),
@@ -518,6 +523,9 @@ function applyViewportTransform() {
   const gridPx = Math.max(12, Math.round(24 * vp.k));
   els.viewport.style.backgroundSize = `${gridPx}px ${gridPx}px`;
   els.viewport.style.backgroundPosition = `${Math.round(vp.x)}px ${Math.round(vp.y)}px`;
+  if (els.btnZoomReset) {
+    els.btnZoomReset.textContent = `${Math.round(vp.k * 100)}%`;
+  }
   hideSelectionAskPopover();
   scheduleMinimapRender();
 }
@@ -1389,6 +1397,9 @@ function syncMergeUiAndComposer() {
 
   // Quick "Select all branches of latest trunk" button
   els.btnSelectLatestBranches.hidden = latestTrunkBranches.length === 0 || count > 0;
+  if (els.zoomHud) {
+    els.zoomHud.classList.toggle('is-above-dock', count > 0);
+  }
   scheduleMinimapRender();
   if (latestTrunkBranches.length > 0) {
     els.btnSelectLatestBranches.textContent = `一键带上本节全部 ${latestTrunkBranches.length} 个追问`;
@@ -2303,6 +2314,48 @@ function bindEvents() {
       return;
     }
 
+    if (action === 'toggle-code-wrap') {
+      const codeBlock = actionBtn.closest('.qf-code-block');
+      if (codeBlock) {
+        const wrapped = codeBlock.classList.toggle('is-wrap');
+        actionBtn.classList.toggle('is-active', wrapped);
+      }
+      return;
+    }
+
+    if (action === 'copy-code') {
+      const codeEl = actionBtn.closest('.qf-code-block')?.querySelector('pre > code');
+      const codeText = codeEl?.textContent || '';
+      if (!codeText) return;
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(codeText);
+        copied = true;
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = codeText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          copied = document.execCommand('copy');
+        } catch {}
+        ta.remove();
+      }
+      if (copied) {
+        actionBtn.textContent = '✓ 已复制';
+        actionBtn.classList.add('is-copied');
+        setTimeout(() => {
+          actionBtn.textContent = '复制';
+          actionBtn.classList.remove('is-copied');
+        }, 1800);
+      } else {
+        showToast('复制失败，请手动选中代码复制');
+      }
+      return;
+    }
+
     if (action === 'focus-fork') {
       const sideEl = /** @type {HTMLElement | null} */ (card.querySelector('.qf-card-side-actions'));
       if (!sideEl) return;
@@ -2903,6 +2956,7 @@ function renderMinimap() {
   if (!els.canvasMinimap || !els.minimapSvg) return;
   const shouldHide = !state.board || state.viewMode === 'columns';
   els.canvasMinimap.hidden = shouldHide;
+  if (els.zoomHud) els.zoomHud.hidden = shouldHide;
   if (shouldHide) return;
 
   els.canvasMinimap.classList.toggle('is-above-dock', !els.mergeDock.hidden);
@@ -3167,6 +3221,13 @@ function bindCommandPalette() {
         run: () => els.btnNewBoard?.click(),
       },
       {
+        id: 'act_fit_all',
+        title: '全景适应所有节点 (Fit All)',
+        sub: '快捷键 Shift+1 · 一键缩放居中查看全图',
+        badge: '视图',
+        run: () => fitAllNodesToViewport(),
+      },
+      {
         id: 'act_focus_trunk',
         title: '聚焦主线脊柱',
         sub: '将视口平滑居中回到主线节点',
@@ -3370,6 +3431,102 @@ function bindCommandPalette() {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Floating Zoom HUD & Fit-to-Screen (Miro / Figma Style)                     */
+/* -------------------------------------------------------------------------- */
+
+function fitAllNodesToViewport() {
+  if (!state.board || state.viewMode === 'columns') return;
+  const boxes = state.layout?.boxes;
+  if (!boxes || boxes.size === 0) {
+    const vp = getViewport();
+    vp.x = 80;
+    vp.y = 60;
+    vp.k = 1;
+    applyViewportTransform();
+    scheduleViewportSave();
+    return;
+  }
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const box of boxes.values()) {
+    if (box.x < minX) minX = box.x;
+    if (box.y < minY) minY = box.y;
+    if (box.x + box.width > maxX) maxX = box.x + box.width;
+    if (box.y + box.height > maxY) maxY = box.y + box.height;
+  }
+
+  const vpRect = els.viewport.getBoundingClientRect();
+  const padX = 76;
+  const padY = 64;
+  const availW = Math.max(200, vpRect.width - padX * 2);
+  const availH = Math.max(160, vpRect.height - padY * 2);
+  const spanW = Math.max(1, maxX - minX);
+  const spanH = Math.max(1, maxY - minY);
+  const k = Math.max(0.28, Math.min(1.05, Math.min(availW / spanW, availH / spanH)));
+
+  const vp = getViewport();
+  vp.k = k;
+  vp.x = Math.round((vpRect.width - spanW * k) / 2 - minX * k);
+  vp.y = Math.round((vpRect.height - spanH * k) / 2 - minY * k);
+  applyViewportTransform();
+  scheduleViewportSave();
+}
+
+function bindZoomHud() {
+  if (!els.zoomHud) return;
+  els.zoomHud.addEventListener('pointerdown', (e) => e.stopPropagation());
+  els.zoomHud.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+
+  const zoomAtCenter = (factor) => {
+    const vp = getViewport();
+    const vpRect = els.viewport.getBoundingClientRect();
+    zoomAroundScreenPoint(vp.k * factor, vpRect.width / 2, vpRect.height / 2);
+  };
+
+  els.btnZoomOut?.addEventListener('click', () => zoomAtCenter(1 / 1.15));
+  els.btnZoomIn?.addEventListener('click', () => zoomAtCenter(1.15));
+  els.btnZoomReset?.addEventListener('click', () => {
+    const vpRect = els.viewport.getBoundingClientRect();
+    zoomAroundScreenPoint(1, vpRect.width / 2, vpRect.height / 2);
+  });
+  els.btnZoomFit?.addEventListener('click', () => fitAllNodesToViewport());
+
+  window.addEventListener('keydown', (e) => {
+    if (isEditableElement(e.target)) return;
+    if (
+      state.viewMode === 'columns' ||
+      !els.cmdPaletteModal?.hidden ||
+      !els.authModal?.hidden ||
+      !els.settingsModal?.hidden ||
+      !els.shareModal?.hidden
+    ) {
+      return;
+    }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && e.shiftKey && (e.key === '!' || e.code === 'Digit1')) {
+      e.preventDefault();
+      fitAllNodesToViewport();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      if (e.key === '0') {
+        e.preventDefault();
+        const vpRect = els.viewport.getBoundingClientRect();
+        zoomAroundScreenPoint(1, vpRect.width / 2, vpRect.height / 2);
+      } else if (e.key === '=' || e.key === '+') {
+        e.preventDefault();
+        zoomAtCenter(1.15);
+      } else if (e.key === '-') {
+        e.preventDefault();
+        zoomAtCenter(1 / 1.15);
+      }
+    }
+  });
+}
+
+/* -------------------------------------------------------------------------- */
 /* Bootstrap                                                                  */
 /* -------------------------------------------------------------------------- */
 
@@ -3378,6 +3535,7 @@ async function bootstrap() {
   bindSelectionAskPopover();
   bindMinimapEvents();
   bindCommandPalette();
+  bindZoomHud();
   try {
     const [rt, data] = await Promise.all([
       apiFetch('/api/runtime').catch(() => ({ mode: 'host' })),

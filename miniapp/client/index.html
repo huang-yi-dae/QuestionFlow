@@ -396,6 +396,15 @@
             </button>
           </div>
 
+          <!-- Floating Zoom Controls HUD (Bottom-Left) -->
+          <div class="qf-zoom-hud" id="zoomHud" role="group" aria-label="画布缩放控制">
+            <button type="button" class="qf-zoom-btn" id="btnZoomOut" title="缩小 (Ctrl+-)" aria-label="缩小画布">−</button>
+            <button type="button" class="qf-zoom-readout" id="btnZoomReset" title="重置为 100% (Ctrl+0)">100%</button>
+            <button type="button" class="qf-zoom-btn" id="btnZoomIn" title="放大 (Ctrl+=)" aria-label="放大画布">+</button>
+            <span class="qf-zoom-sep" aria-hidden="true"></span>
+            <button type="button" class="qf-zoom-btn is-fit" id="btnZoomFit" title="全景适应所有节点 (Shift+1)" aria-label="全景适应画布">适应</button>
+          </div>
+
           <!-- Interactive Spatial Minimap (Bottom-Right) -->
           <aside class="qf-minimap" id="canvasMinimap" aria-label="画布小地图">
             <div class="qf-minimap-head">

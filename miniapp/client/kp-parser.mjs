@@ -175,11 +175,9 @@ export function renderAnswerHtml(rawText, opts = {}) {
         } else if (codeLang === 'qf-widget') {
           html.push(renderSandboxedWidgetBlock(blockRaw, { interactive: opts.interactive }));
         } else {
-          const langBadge = codeLang
-            ? `<div class="qf-code-lang">${escapeHtml(codeLang)}</div>`
-            : '';
+          const langLabel = codeLang ? escapeHtml(codeLang) : 'code';
           html.push(
-            `<div class="qf-code-block">${langBadge}<pre><code>${escapeHtml(blockRaw)}</code></pre></div>`,
+            `<div class="qf-code-block"><div class="qf-code-head"><span class="qf-code-lang">${langLabel}</span><div class="qf-code-actions"><button type="button" class="qf-code-btn" data-action="toggle-code-wrap" title="切换代码自动换行">换行</button><button type="button" class="qf-code-btn" data-action="copy-code" title="复制代码">复制</button></div></div><pre><code>${escapeHtml(blockRaw)}</code></pre></div>`,
           );
         }
         inCodeBlock = false;

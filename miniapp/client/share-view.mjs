@@ -280,4 +280,31 @@ els.importBtn.addEventListener('click', async () => {
   }
 });
 
+els.body.addEventListener('click', async (e) => {
+  const btn = e.target instanceof Element ? e.target.closest('button[data-action]') : null;
+  if (!btn) return;
+  const action = btn.getAttribute('data-action');
+  if (action === 'toggle-code-wrap') {
+    const block = btn.closest('.qf-code-block');
+    if (block) {
+      const wrapped = block.classList.toggle('is-wrap');
+      btn.classList.toggle('is-active', wrapped);
+    }
+    return;
+  }
+  if (action === 'copy-code') {
+    const codeText = btn.closest('.qf-code-block')?.querySelector('pre > code')?.textContent || '';
+    if (!codeText) return;
+    const ok = await copyText(codeText);
+    if (ok) {
+      btn.textContent = '✓ 已复制';
+      btn.classList.add('is-copied');
+      setTimeout(() => {
+        btn.textContent = '复制';
+        btn.classList.remove('is-copied');
+      }, 1800);
+    }
+  }
+});
+
 void load();
