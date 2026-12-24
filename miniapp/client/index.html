@@ -178,6 +178,16 @@
               <span class="qf-rail-label">消息</span>
               <kbd class="qf-rail-kbd">Alt+H</kbd>
             </button>
+            <button type="button" class="qf-rail-item" id="btnRailSearch" title="全局搜索与命令面板 (Ctrl+K)" aria-label="全局搜索与命令面板">
+              <span class="qf-rail-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="7"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+              </span>
+              <span class="qf-rail-label">搜索</span>
+              <kbd class="qf-rail-kbd">Ctrl+K</kbd>
+            </button>
             <button type="button" class="qf-rail-item" id="btnRailSettings" title="主页设置 (Alt+,)" aria-label="主页设置">
               <span class="qf-rail-icon" aria-hidden="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -413,6 +423,34 @@
         </main>
       </div>
 
+      <!-- Global Command & Node Jump Palette (Ctrl/Cmd + K) -->
+      <div class="qf-modal-backdrop qf-cmd-backdrop" id="cmdPaletteModal" aria-hidden="true" hidden>
+        <section class="qf-modal-card qf-cmd-card" role="dialog" aria-modal="true" aria-label="全局搜索与快捷命令">
+          <div class="qf-cmd-input-wrap">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="text"
+              id="cmdPaletteInput"
+              class="qf-cmd-input"
+              placeholder="搜索当前画布节点 / 考点、切换历史画布或执行命令…"
+              autocomplete="off"
+              aria-label="搜索节点或命令"
+            />
+            <kbd class="qf-cmd-esc">Esc</kbd>
+          </div>
+          <ul class="qf-cmd-list" id="cmdPaletteList" role="listbox" aria-label="搜索结果与快捷命令"></ul>
+          <div class="qf-cmd-empty" id="cmdPaletteEmpty" hidden>没有找到匹配的节点、画布或命令</div>
+          <div class="qf-cmd-foot">
+            <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+            <span><kbd>Enter</kbd> 执行 / 瞬移</span>
+            <span><kbd>Ctrl+K</kbd> 呼出</span>
+          </div>
+        </section>
+      </div>
+
       <!-- Save & Share Modal (唯一分享码 = HMAC(账号, 画布/任务)) -->
       <div class="qf-modal-backdrop" id="shareModal" aria-hidden="true" hidden>
         <section class="qf-modal-card qf-share-card" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
@@ -430,6 +468,7 @@
             <button type="button" class="qf-secondary-btn" id="btnCopyShareCode">复制分享码</button>
             <button type="button" class="qf-secondary-btn" id="btnCopyShareLink">复制链接</button>
             <button type="button" class="qf-secondary-btn" id="btnCopyShareMarkdown">复制 Markdown</button>
+            <button type="button" class="qf-secondary-btn" id="btnDownloadBoardMd">下载 .md 笔记</button>
           </div>
           <div class="qf-share-actions qf-share-actions-split">
             <button type="button" class="qf-ghost-sm" id="btnOpenSharePage">打开案例页</button>

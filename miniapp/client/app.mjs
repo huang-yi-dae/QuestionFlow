@@ -11,6 +11,7 @@ import {
 } from './canvas-layout-lasso.mjs';
 import { buildSandboxedWidgetSrcdoc, hydrateIntelligentUi } from './intelligent-ui.mjs';
 import { escapeHtml, renderAnswerHtml } from './kp-parser.mjs';
+import { compileBoardToMarkdown, safeMarkdownFilename } from './markdown-export.mjs';
 import { createOnboardingController } from './onboarding.mjs';
 import { createWebAccountController } from './web-account-ui.mjs';
 
@@ -169,6 +170,12 @@ const els = {
   btnCopyShareCode: /** @type {HTMLButtonElement} */ (document.getElementById('btnCopyShareCode')),
   btnCopyShareLink: /** @type {HTMLButtonElement} */ (document.getElementById('btnCopyShareLink')),
   btnCopyShareMarkdown: /** @type {HTMLButtonElement} */ (document.getElementById('btnCopyShareMarkdown')),
+  btnDownloadBoardMd: /** @type {HTMLButtonElement} */ (document.getElementById('btnDownloadBoardMd')),
+  btnRailSearch: /** @type {HTMLButtonElement} */ (document.getElementById('btnRailSearch')),
+  cmdPaletteModal: /** @type {HTMLElement} */ (document.getElementById('cmdPaletteModal')),
+  cmdPaletteInput: /** @type {HTMLInputElement} */ (document.getElementById('cmdPaletteInput')),
+  cmdPaletteList: /** @type {HTMLUListElement} */ (document.getElementById('cmdPaletteList')),
+  cmdPaletteEmpty: /** @type {HTMLElement} */ (document.getElementById('cmdPaletteEmpty')),
   btnOpenSharePage: /** @type {HTMLButtonElement} */ (document.getElementById('btnOpenSharePage')),
   btnRepublishShare: /** @type {HTMLButtonElement} */ (document.getElementById('btnRepublishShare')),
   btnUnshare: /** @type {HTMLButtonElement} */ (document.getElementById('btnUnshare')),
@@ -3060,6 +3067,309 @@ function bindMinimapEvents() {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Smart Markdown Export & Global Command / Node Jump Palette (Ctrl/Cmd + K)  */
+/* -------------------------------------------------------------------------- */
+
+function downloadBoardMarkdown() {
+  if (!state.board) return;
+  const md = compileBoardToMarkdown(state.board);
+  const filename = safeMarkdownFilename(state.board.title || 'QuestionFlow-Note');
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`已导出 Markdown 笔记：${filename}`);
+}
+
+async function copyBoardMarkdown() {
+  if (!state.board) return;
+  const md = compileBoardToMarkdown(state.board);
+  try {
+    await navigator.clipboard.writeText(md);
+    showToast('已复制完整 Markdown 知识笔记到剪贴板');
+  } catch {
+    downloadBoardMarkdown();
+  }
+}
+
+/**
+ * Smoothly jump viewport to any node in current board (auto-expanding collapsed parent trunk)
+ * and flash a 1.6s focus ring so the user's eye lands on it immediately.
+ * @param {string} nodeId
+ */
+function jumpToNodeById(nodeId) {
+  if (!state.board) return;
+  const target = (state.board.nodes || []).find((n) => n.id === nodeId);
+  if (!target) return;
+
+  if (state.viewMode === 'columns') {
+    state.viewMode = 'canvas';
+    syncModeControls();
+  }
+
+  // If jumping to a branch whose trunk root is collapsed, expand it first
+  if (target.kind === 'branch' && target.trunkRootId) {
+    const rootTrunk = state.board.nodes.find((n) => n.id === target.trunkRootId);
+    if (rootTrunk && rootTrunk.collapsedBranches) {
+      rootTrunk.collapsedBranches = false;
+      reconcileBoardDom();
+    }
+  }
+
+  const box = state.layout?.boxes.get(nodeId);
+  if (box) {
+    panToWorldBox(box, false);
+  }
+  const cardEl = cardElements.get(nodeId);
+  if (cardEl) {
+    cardEl.classList.remove('is-jump-highlight');
+    void cardEl.offsetWidth;
+    cardEl.classList.add('is-jump-highlight');
+    setTimeout(() => cardEl.classList.remove('is-jump-highlight'), 1650);
+  }
+}
+
+function bindCommandPalette() {
+  if (!els.cmdPaletteModal || !els.cmdPaletteInput || !els.cmdPaletteList) return;
+
+  /** @type {Array<{ id: string, title: string, sub: string, badge: string, badgeCls?: string, run: () => void | Promise<void> }>} */
+  let currentItems = [];
+  let activeIndex = 0;
+
+  function buildItems(rawQuery) {
+    const q = String(rawQuery || '').trim().toLowerCase();
+    /** @type {typeof currentItems} */
+    const actions = [
+      {
+        id: 'act_export_md',
+        title: '导出 Markdown 知识笔记 (.md)',
+        sub: '生成带 YAML Frontmatter 与主线/旁路层级的 Obsidian 兼容笔记',
+        badge: '导出',
+        run: () => downloadBoardMarkdown(),
+      },
+      {
+        id: 'act_copy_md',
+        title: '复制 Markdown 知识笔记',
+        sub: '直接复制整份画布的结构化 Markdown 到剪贴板',
+        badge: '导出',
+        run: () => copyBoardMarkdown(),
+      },
+      {
+        id: 'act_new_board',
+        title: '新建空白学习画布',
+        sub: '快捷键 Alt+N',
+        badge: '动作',
+        run: () => els.btnNewBoard?.click(),
+      },
+      {
+        id: 'act_focus_trunk',
+        title: '聚焦主线脊柱',
+        sub: '将视口平滑居中回到主线节点',
+        badge: '视图',
+        run: () => els.btnFocusTrunk?.click(),
+      },
+      {
+        id: 'act_toggle_minimap',
+        title: minimapCollapsed ? '展开右下角画布小地图' : '折叠右下角画布小地图',
+        sub: '快捷键 M',
+        badge: '视图',
+        run: () => {
+          minimapCollapsed = !minimapCollapsed;
+          renderMinimap();
+        },
+      },
+      {
+        id: 'act_toggle_skin',
+        title: state.theme === 'marker' ? '切换为制图蓝皮肤 (Blueprint)' : '切换为瑞士硬边皮肤 (Marker)',
+        sub: '切换画布视觉皮肤',
+        badge: '皮肤',
+        run: () => {
+          const targetId = state.theme === 'marker' ? 'skinBlueprint' : 'skinMarker';
+          document.getElementById(targetId)?.click();
+        },
+      },
+      {
+        id: 'act_share',
+        title: '保存并分享当前画布',
+        sub: '生成唯一 HMAC 分享码与公开只读案例页',
+        badge: '分享',
+        run: () => els.btnShareBoard?.click(),
+      },
+    ];
+
+    /** @type {typeof currentItems} */
+    const nodeItems = [];
+    if (state.board && Array.isArray(state.board.nodes)) {
+      let trunkIdx = 0;
+      for (const n of state.board.nodes) {
+        if (n.kind === 'trunk') trunkIdx += 1;
+        const kps = Array.isArray(n.keypoints) ? n.keypoints.join(' · ') : '';
+        const question = String(n.question || '').trim() || '(未命名节点)';
+        const answerPreview = String(n.answerRaw || '').replace(/<\/?kp>/g, '').replace(/\s+/g, ' ').slice(0, 90);
+        const searchBlob = `${question} ${kps} ${answerPreview}`.toLowerCase();
+        if (!q || searchBlob.includes(q)) {
+          nodeItems.push({
+            id: `node_${n.id}`,
+            title: question,
+            sub: kps ? `考点：${kps}` : answerPreview || '跳转到该节点',
+            badge: n.kind === 'trunk' ? `主线 ${String(trunkIdx).padStart(2, '0')}` : (n.anchorKeypoint ? `旁路 · ${n.anchorKeypoint.slice(0, 8)}` : '旁路'),
+            badgeCls: n.kind === 'trunk' ? 'is-trunk' : 'is-branch',
+            run: () => jumpToNodeById(n.id),
+          });
+        }
+      }
+    }
+
+    /** @type {typeof currentItems} */
+    const boardItems = [];
+    for (const b of state.boards || []) {
+      if (state.board && b.id === state.board.id) continue;
+      const title = String(b.title || '未命名画布');
+      if (q && !title.toLowerCase().includes(q)) continue;
+      boardItems.push({
+        id: `board_${b.id}`,
+        title,
+        sub: `切换画布 · 主线 ${b.trunkCount ?? 0} · 小段 ${b.branchCount ?? 0}`,
+        badge: '画布',
+        run: () => switchBoard(b.id),
+      });
+    }
+
+    const matchedActions = q
+      ? actions.filter((a) => `${a.title} ${a.sub} ${a.badge}`.toLowerCase().includes(q))
+      : actions;
+
+    // When searching, prioritize matching nodes in current board first; when empty, show actions + nodes
+    return q
+      ? [...nodeItems.slice(0, 12), ...matchedActions, ...boardItems.slice(0, 6)]
+      : [...matchedActions.slice(0, 4), ...nodeItems.slice(0, 8), ...boardItems.slice(0, 4)];
+  }
+
+  function renderList() {
+    currentItems = buildItems(els.cmdPaletteInput.value);
+    if (activeIndex >= currentItems.length) activeIndex = Math.max(0, currentItems.length - 1);
+    els.cmdPaletteEmpty.hidden = currentItems.length > 0;
+    els.cmdPaletteList.innerHTML = currentItems
+      .map(
+        (item, idx) => `
+        <li role="option" aria-selected="${idx === activeIndex ? 'true' : 'false'}">
+          <button type="button" class="qf-cmd-item${idx === activeIndex ? ' is-active' : ''}" data-cmd-idx="${idx}">
+            <span class="qf-cmd-item-main">
+              <span class="qf-cmd-item-title">${escapeHtml(item.title)}</span>
+              <span class="qf-cmd-item-sub">${escapeHtml(item.sub)}</span>
+            </span>
+            <span class="qf-cmd-badge${item.badgeCls ? ` ${item.badgeCls}` : ''}">${escapeHtml(item.badge)}</span>
+          </button>
+        </li>`,
+      )
+      .join('');
+    const activeBtn = els.cmdPaletteList.querySelector('.qf-cmd-item.is-active');
+    activeBtn?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function openPalette() {
+    els.cmdPaletteModal.hidden = false;
+    els.cmdPaletteModal.setAttribute('aria-hidden', 'false');
+    els.cmdPaletteInput.value = '';
+    activeIndex = 0;
+    renderList();
+    els.cmdPaletteInput.focus();
+  }
+
+  function closePalette() {
+    els.cmdPaletteModal.hidden = true;
+    els.cmdPaletteModal.setAttribute('aria-hidden', 'true');
+  }
+
+  async function executeItem(idx) {
+    const item = currentItems[idx];
+    if (!item) return;
+    closePalette();
+    await item.run();
+  }
+
+  els.btnRailSearch?.addEventListener('click', openPalette);
+  els.btnDownloadBoardMd?.addEventListener('click', downloadBoardMarkdown);
+
+  els.cmdPaletteModal.addEventListener('click', (e) => {
+    if (e.target === els.cmdPaletteModal) closePalette();
+  });
+
+  els.cmdPaletteInput.addEventListener('input', () => {
+    activeIndex = 0;
+    renderList();
+  });
+
+  els.cmdPaletteInput.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closePalette();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (currentItems.length > 0) {
+        activeIndex = (activeIndex + 1) % currentItems.length;
+        renderList();
+      }
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (currentItems.length > 0) {
+        activeIndex = (activeIndex - 1 + currentItems.length) % currentItems.length;
+        renderList();
+      }
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void executeItem(activeIndex);
+    }
+  });
+
+  els.cmdPaletteList.addEventListener('pointermove', (e) => {
+    const btn = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('[data-cmd-idx]') : null);
+    if (!btn) return;
+    const idx = Number(btn.getAttribute('data-cmd-idx'));
+    if (Number.isInteger(idx) && idx !== activeIndex) {
+      activeIndex = idx;
+      els.cmdPaletteList.querySelectorAll('.qf-cmd-item').forEach((el, i) => {
+        el.classList.toggle('is-active', i === activeIndex);
+        el.parentElement?.setAttribute('aria-selected', i === activeIndex ? 'true' : 'false');
+      });
+    }
+  });
+
+  els.cmdPaletteList.addEventListener('click', (e) => {
+    const btn = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('[data-cmd-idx]') : null);
+    if (!btn) return;
+    const idx = Number(btn.getAttribute('data-cmd-idx'));
+    if (Number.isInteger(idx)) void executeItem(idx);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !els.cmdPaletteModal.hidden) {
+      e.preventDefault();
+      closePalette();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault();
+      if (els.cmdPaletteModal.hidden) openPalette();
+      else closePalette();
+    }
+  });
+}
+
+/* -------------------------------------------------------------------------- */
 /* Bootstrap                                                                  */
 /* -------------------------------------------------------------------------- */
 
@@ -3067,6 +3377,7 @@ async function bootstrap() {
   bindEvents();
   bindSelectionAskPopover();
   bindMinimapEvents();
+  bindCommandPalette();
   try {
     const [rt, data] = await Promise.all([
       apiFetch('/api/runtime').catch(() => ({ mode: 'host' })),

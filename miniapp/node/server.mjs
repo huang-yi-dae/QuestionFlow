@@ -31,6 +31,7 @@ const STATIC_CLIENT_ALLOWLIST = new Set([
   'share-view.mjs',
   'kp-parser.mjs',
   'intelligent-ui.mjs',
+  'markdown-export.mjs',
   'onboarding.mjs',
   'web-account-ui.mjs',
   'canvas-layout-lasso.mjs',

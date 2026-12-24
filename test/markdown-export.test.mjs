@@ -1,0 +1,47 @@
+// @ts-check
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  cleanAnswerForMarkdown,
+  compileBoardToMarkdown,
+  safeMarkdownFilename,
+} from '../miniapp/client/markdown-export.mjs';
+import { createStarterBoard } from '../miniapp/node/store.mjs';
+
+test('cleanAnswerForMarkdown converts <kp>, qf-ui and qf-widget into clean portable Markdown', () => {
+  const raw = [
+    '掌握 <kp>调用栈帧</kp> 和 <kp>尾递归优化</kp>。',
+    '```qf-ui',
+    '{"type":"quiz","title":"栈帧测验"}',
+    '```',
+    '```qf-widget',
+    '<div>raw html should not leak</div>',
+    '```',
+  ].join('\n');
+
+  const cleaned = cleanAnswerForMarkdown(raw);
+  assert.ok(cleaned.includes('**调用栈帧**'));
+  assert.ok(cleaned.includes('**尾递归优化**'));
+  assert.ok(!cleaned.includes('<kp>'));
+  assert.ok(!cleaned.includes('raw html should not leak'));
+  assert.ok(cleaned.includes('交互式学习卡片「栈帧测验」'));
+  assert.ok(cleaned.includes('交互式可视化组件'));
+});
+
+test('compileBoardToMarkdown emits YAML frontmatter and hierarchical trunk/branch/sub-branch headings', () => {
+  const board = createStarterBoard(Date.parse('2026-12-24T08:00:00Z'));
+  board.nodes[0].mergedSummary = '汇总了 <kp>调用栈帧</kp> 的生命周期。';
+
+  const md = compileBoardToMarkdown(board);
+  assert.ok(md.startsWith('---\n'));
+  assert.ok(md.includes('source: "QuestionFlow"'));
+  assert.ok(md.includes('trunks: 1'));
+  assert.ok(md.includes('branches: 3'));
+  assert.ok(md.includes('## 主线 01 · 帮我讲讲什么是递归'));
+  assert.ok(md.includes('> **并入本轮主线的分支认知摘要：**'));
+  assert.ok(md.includes('### ↳ 旁路追问 [调用栈帧]：'));
+  assert.ok(md.includes('#### ↳ 旁路追问 [返回地址]：'));
+  assert.ok(!md.includes('<kp>'));
+
+  assert.equal(safeMarkdownFilename('深入/理解:递归?*"测试"'), '深入-理解-递归-测试.md');
+});
