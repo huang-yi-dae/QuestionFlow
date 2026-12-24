@@ -49,8 +49,10 @@
 | **供应商多模态与 Files API 适配** | `scripts/provider-attachments.mjs` | DeepSeek `/files`、StepFun `file-extract`、OpenAI `image_url` 多模态消息编译与本地降级兜底 |
 | **多模型环境变量自动发现与持久化** | `scripts/provider-registry.mjs` | `loadDotEnvFile`、`discoverProvidersFromEnv`、`createProviderRegistry`、`streamOpenAiCompatible` |
 | **独立可部署 Web 网关** | `scripts/web-server.mjs` | `startWebServer`：挂载 `/healthz`、`/admin`、`/api/runtime`、`/api/auth/*`、`/auth/tokendance/*`、`/api/user/providers*`，配额预检/扣次并签名透传 `actorId` 反代核心与 SSE |
-| **Web 轻量账号与密钥保险箱** | `scripts/user-store.mjs` | `createUserStore`：`scrypt` 密码哈希、HttpOnly 会话、AES-256-GCM 密钥加解密、20 次免费额度原子账本、多组自定义 API 管理 |
+| **Web 轻量账号与密钥保险箱** | `scripts/user-store.mjs` | `createUserStore`：`scrypt` 密码哈希、HttpOnly 会话、AES-256-GCM 密钥加解密、游客 5 次 + 注册 20 次 + 每日 10 次原子额度账本、多组自定义 API 管理 |
 | **TokenDance PKCE 授权与模型同步** | `scripts/tokendance-oauth.mjs` | `createTokenDanceOAuth`：S256 PKCE 生成与防重放事务、授权码换 Key、`gateway/v1/models` 目录缓存 |
+| **Neon HTTP SQL 零依赖持久化** | `scripts/neon-kv.mjs` | `createNeonKvStore`：通过 Node 原生 `fetch` 直连 Neon HTTPS `/sql`，自动建表 `qf_kv_store`（账号/后台/画布/分享统一持久化） |
+| **Vercel Serverless 入口** | `api/index.mjs`、`vercel.json` | 复用 `createWebHandler()` 暖实例，全路径重写，区域 `sin1` 同城对齐 Neon `aws-ap-southeast-1`，`includeFiles` 打包前端/脚本/图标 |
 | **后台模型管理页面** | `scripts/admin-ui.html` | `/admin` 单页管理台：查看 ENV 自动发现、切换默认主线/小段模型、增改供应商、测试连通性 |
 | **本地预览入口** | `scripts/standalone-dev.mjs` | 调用 `startWebServer({ host: '127.0.0.1' })` 启动本地工作台 |
 
@@ -65,6 +67,6 @@
 | `test/share.test.mjs` | HMAC 分享码确定性派生、快照脱敏与幂等发布、案例导入克隆、跨账号撤销拦截、`/s/:code` & `/share/:code` 代理、DOM ID 契约 |
 | `test/web-auth-quota-byok.test.mjs` | Web 轻量账号注册/登录、20 次免费额度精准扣次与 `402` 拦截、TokenDance S256 PKCE 模拟闭环与恢复头、自定义 API、账号画布隔离、Host 模式零回归 |
 | `test/intelligent-ui-attachments.test.mjs` | Intelligent UI 流式零源码泄露、声明式组件与无同源沙箱隔离、附件零依赖解析与 StepFun/DeepSeek 多模态适配、极简侧栏与设置弹窗 DOM 契约 |
-| `scripts/neon-kv.mjs` | 零依赖 Neon Serverless HTTP SQL 持久化适配器（`qf_kv_store` 表、`get/set/del/list/ping`），供 Web 账号、后台配置、画布与分享库共用 |
-| `api/index.mjs`、`vercel.json` | Vercel Serverless 统一入口（复用 `createWebHandler()` 暖实例，全路径重写与 `includeFiles` 打包 `miniapp/**` + `scripts/**`） |
 | `test/neon-vercel.test.mjs` | Neon HTTP SQL 适配器、无依赖 KV 持久化、`/healthz?db=1` 与 Serverless `awaitTurnCompletion` 契约测试 |
+| `test/markdown-export.test.mjs` | Markdown 笔记导出（YAML Frontmatter、`<kp>`/批注/星标清洗）与矢量 SVG 思维导图导出 |
+| `test/study-tools.test.mjs` | 考点索引聚合（已深挖/待深挖判定）与 Anki 翻转闪卡牌组生成 |

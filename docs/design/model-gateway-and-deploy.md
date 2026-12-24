@@ -52,9 +52,10 @@
 
 ### 2.4 用户级 API 路由与新增环境变量
 
-- 认证：`GET /api/runtime`、`GET /api/account/status`、`POST /api/auth/register`、`POST /api/auth/login`、`POST /api/auth/logout`
+- 认证：`GET /api/runtime`、`GET /api/account/status`、`POST /api/auth/register`、`POST /api/auth/login`、`POST /api/auth/guest`、`POST /api/auth/logout`
+- 画布备份：`POST /api/boards/import`（导入 `.qf.json` 无损画布备份）
 - 模型接入：`GET /api/user/providers`、`POST /api/user/providers/custom`、`POST /api/user/providers/custom/test`、`DELETE /api/user/providers/custom/:id`、`POST /api/user/providers/tokendance/manual`、`POST /api/user/providers/tokendance/refresh`、`DELETE /api/user/providers/tokendance`
-- 新增环境变量：`FREE_QUOTA_LIMIT`（默认 `20`）、`AUTH_SECRET`（AES-256-GCM 主密钥）、`PUBLIC_BASE_URL`（公网 OAuth 回调根地址）、`ALLOW_LOCAL_CUSTOM_API`（默认关闭，设为 `1` 允许自定义 API 访问本机回环地址）。
+- 新增环境变量：`GUEST_QUOTA_LIMIT`（默认 `5`）、`FREE_QUOTA_LIMIT`（默认 `20`）、`DAILY_QUOTA_LIMIT`（默认 `10`）、`AUTH_SECRET`（AES-256-GCM 主密钥）、`PUBLIC_BASE_URL`（公网 OAuth 回调根地址）、`ALLOW_LOCAL_CUSTOM_API`（默认关闭，设为 `1` 允许自定义 API 访问本机回环地址）。
 
 ### 2.5 多模态与文档附件适配（StepFun / DeepSeek）
 

@@ -94,4 +94,5 @@
 8. **Web 网关内部桥接头必须先剥离再签名写入**：`scripts/web-server.mjs` 反代到内部 `server.mjs` 前必须删除客户端传入的任何 `x-qf-*` 头，再写入 `x-qf-bridge-secret` 与 `x-qf-actor-id`，严防访客伪造其他用户身份。
 9. **TokenDance OAuth 事务 Cookie 必须绑定登录用户**：TokenDance 回调仅回传 `code` 或 `error`，服务端须同时校验 `qf_session` 与短期 `HttpOnly; SameSite=Lax` 的 `qf_td_tx` 事务归属并一次性销毁，防止 CSRF 与授权码重放。
 10. **`qf-widget` 沙箱严禁加 `allow-same-origin`**：否则模型生成的脚本可以读取同源 `document.cookie` 或调用后端 API；所有宿主通信（高度同步、`qfBridge.askBranch`）只能经白名单校验的 `postMessage` 完成。
-11. **新增前端 ESM 模块必须同步进 `STATIC_CLIENT_ALLOWLIST`**：如 `intelligent-ui.mjs`、`onboarding.mjs`、`web-account-ui.mjs`，否则 `/board` 与 `/s/:code` 会 404。
+11. **新增前端 ESM 模块必须同步进 `STATIC_CLIENT_ALLOWLIST`**：如 `intelligent-ui.mjs`、`markdown-export.mjs`、`study-tools.mjs`、`onboarding.mjs`、`web-account-ui.mjs`，否则 `/board` 与 `/s/:code` 会 404。
+12. **Windows 中文主机名运行 Vercel CLI 报 `ByteString` 错**：当系统 `COMPUTERNAME` 含中文时，`vercel login` / `vercel deploy` 会因非 ASCII HTTP 头崩溃；需在执行前通过 `NODE_OPTIONS="--require <ascii-hostname.cjs>"` 将 `os.hostname()` 覆写为纯 ASCII。

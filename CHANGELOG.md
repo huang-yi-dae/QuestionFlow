@@ -2,6 +2,23 @@
 
 All notable changes to QuestionFlow are documented in this file.
 
+## [0.4.0] - 2026-12-24
+
+### Added
+- **Vercel Serverless + Zero-Dependency Neon PostgreSQL**: Added `vercel.json`, `api/index.mjs`, and `scripts/neon-kv.mjs` (native `fetch` to Neon HTTPS `/sql`, auto-creating `qf_kv_store`), keeping root `package.json` 100% dependency-free. Added `/healthz?db=1` live DB ping latency and Serverless `awaitTurnCompletion`.
+- **Guest 5-Turn Trial + 20 Welcome Turns + 10/Day Daily Refill**: Added `POST /api/auth/guest` (`GUEST_QUOTA_LIMIT=5`), auto-registration prompt when login gets `USER_NOT_FOUND`, and automatic UTC+8 daily 10-turn refill (`DAILY_QUOTA_LIMIT=10`) after the 20 welcome turns are exhausted.
+- **Redesigned Q-Spine Brand Logo**: Replaced `icon.svg` and 256×256 `icon.png`, added `/icon.svg` & `/favicon.ico` routes, and wired the new vector mark into `/board` and `/s/:code` topbars.
+- **Spatial Canvas & Learning Power-User Suite**:
+  - Highlight-to-Ask floating popover (`#selectionAskPopover`) on any card text selection.
+  - Interactive bottom-right Spatial Minimap (`#canvasMinimap`, `M` toggle) and bottom-left Miro/Figma-style Zoom HUD (`#zoomHud`, Fit All `Shift+1`, `?` Shortcuts Modal).
+  - `Ctrl/Cmd+K` Global Command & Node Jump Palette (`#cmdPaletteModal`) with 1.6s arrival highlight ring.
+  - Keypoint Glossary & zero-latency Anki Flashcard drawer (`#keypointDrawer`, `G`, `Space` to flip) via `miniapp/client/study-tools.mjs`.
+  - Readwise-style Card Focus Reader (`#focusReaderModal`) with native Web Speech TTS (`#btnFocusSpeak`) and Claude-style code block Copy/Wrap toolbar.
+  - Blank-board starter prompt pills, card Copy Answer & Starred bookmarking (`starred`), inline personal marginalia notes (`userNote`), sidebar history instant search, plus Obsidian Markdown (`.md`), vector SVG mindmap (`.svg`), and lossless JSON backup/import (`POST /api/boards/import`).
+
+### Tests
+- Expanded test suite to 33 passing tests across `test/neon-vercel.test.mjs`, `test/markdown-export.test.mjs`, `test/study-tools.test.mjs`, and `test/web-auth-quota-byok.test.mjs`.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added
