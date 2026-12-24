@@ -4,7 +4,7 @@
   "functions": {
     "api/index.mjs": {
       "maxDuration": 60,
-      "includeFiles": "{miniapp/**,scripts/**}"
+      "includeFiles": "{miniapp/**,scripts/**,icon.svg,icon.png}"
     }
   },
   "rewrites": [

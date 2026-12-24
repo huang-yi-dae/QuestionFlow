@@ -334,10 +334,17 @@ export async function start(context) {
         return;
       }
 
-      if (method === 'GET' && pathname === '/icon.png') {
+      if (method === 'GET' && (pathname === '/icon.png' || pathname === '/favicon.ico')) {
         await staticAssets.serve(request, response, join(context.pluginRoot, 'icon.png'), 'image/png', {
           cacheControl: 'max-age=300',
           compressible: false,
+        });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/icon.svg') {
+        await staticAssets.serve(request, response, join(context.pluginRoot, 'icon.svg'), 'image/svg+xml; charset=utf-8', {
+          cacheControl: 'max-age=300',
         });
         return;
       }

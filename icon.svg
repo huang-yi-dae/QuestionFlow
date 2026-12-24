@@ -1,15 +1,43 @@
-<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
-  <rect x="8" y="8" width="240" height="240" rx="52" fill="#B4C6E4" stroke="#111318" stroke-width="8"/>
-  <!-- Hard shadow + Main Trunk Card -->
-  <rect x="64" y="64" width="102" height="140" rx="14" fill="#111318"/>
-  <rect x="52" y="52" width="102" height="140" rx="14" fill="#FFFFFF" stroke="#111318" stroke-width="8"/>
-  <rect x="52" y="52" width="30" height="140" rx="10" fill="#1D3587" stroke="#111318" stroke-width="6"/>
-  <line x1="98" y1="92" x2="136" y2="92" stroke="#111318" stroke-width="8" stroke-linecap="round"/>
-  <line x1="98" y1="122" x2="136" y2="122" stroke="#FFE033" stroke-width="14" stroke-linecap="round"/>
-  <line x1="98" y1="154" x2="128" y2="154" stroke="#111318" stroke-width="8" stroke-linecap="round"/>
-  <!-- Hard shadow + Side Sticky Note -->
-  <rect x="142" y="106" width="76" height="72" rx="12" fill="#111318"/>
-  <rect x="132" y="96" width="76" height="72" rx="12" fill="#FFE033" stroke="#111318" stroke-width="8"/>
-  <path d="M150 132 L188 132" stroke="#111318" stroke-width="8" stroke-linecap="round"/>
-  <circle cx="152" cy="116" r="6" fill="#6D28D9"/>
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="qfBg" x1="20" y1="16" x2="236" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="58%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+    <linearGradient id="qfAmber" x1="138" y1="142" x2="198" y2="198" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <clipPath id="qfClip">
+      <rect x="12" y="12" width="232" height="232" rx="56"/>
+    </clipPath>
+  </defs>
+
+  <!-- Blueprint Squircle Base -->
+  <rect x="12" y="12" width="232" height="232" rx="56" fill="url(#qfBg)"/>
+
+  <!-- Subtle Blueprint Drafting Grid -->
+  <g clip-path="url(#qfClip)" opacity="0.11" stroke="#FFFFFF" stroke-width="1.5">
+    <path d="M64 12V244M128 12V244M192 12V244"/>
+    <path d="M12 64H244M12 128H244M12 192H244"/>
+  </g>
+
+  <!-- Crisp Inner Rim -->
+  <rect x="14" y="14" width="228" height="228" rx="54" stroke="#93C5FD" stroke-opacity="0.32" stroke-width="2.5"/>
+
+  <!-- Upper-Right Isolated Branch Fork Arc (behind main ring for clean emergence) -->
+  <path d="M162 84 C176 74 190 78 196 92" stroke="#93C5FD" stroke-width="12" stroke-linecap="round"/>
+
+  <!-- Main Q Loop (Primary Inquiry Spine) -->
+  <circle cx="116" cy="118" r="54" stroke="#FFFFFF" stroke-width="22"/>
+
+  <!-- Center Focus Node inside Q -->
+  <circle cx="116" cy="118" r="14" fill="#FFFFFF"/>
+
+  <!-- Branching Flow Tail (Q's tail = Side-to-Trunk Merge Flow) -->
+  <path d="M150 152 L194 196" stroke="url(#qfAmber)" stroke-width="22" stroke-linecap="round"/>
+
+  <!-- Isolated Branch Node Dot -->
+  <circle cx="198" cy="96" r="13" fill="#FDE047" stroke="#1D4ED8" stroke-width="3"/>
 </svg>

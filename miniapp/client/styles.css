@@ -161,6 +161,14 @@ select:focus-visible {
   min-width: 0;
 }
 
+.qf-brand-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  display: block;
+}
+
 .qf-brand-dot {
   width: 10px;
   height: 10px;
