@@ -3738,3 +3738,214 @@ html.qf-case-html body.qf-case-page {
   background: #ffffff;
   box-shadow: 2px 2px 0 #111318;
 }
+
+/* ========================================================================== */
+/* Highlight-to-Ask Floating Selection Popover                                */
+/* ========================================================================== */
+
+.qf-selection-popover {
+  position: absolute;
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--mcode-border-strong);
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 10px 26px rgba(22, 28, 45, 0.16);
+  transform: translate(-50%, -100%);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.qf-selection-popover[hidden] {
+  display: none;
+}
+
+.qf-selection-popover.is-below {
+  transform: translate(-50%, 0);
+}
+
+.qf-sel-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mcode-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.qf-sel-btn:hover,
+.qf-sel-btn:focus-visible {
+  background: var(--mcode-surface-muted);
+  border-color: var(--mcode-border);
+}
+
+.qf-sel-btn.is-primary {
+  background: var(--qf-indigo);
+  color: #ffffff;
+}
+
+.qf-sel-btn.is-primary:hover,
+.qf-sel-btn.is-primary:focus-visible {
+  background: var(--qf-indigo-hover);
+  border-color: transparent;
+}
+
+[data-skin='marker'] .qf-selection-popover {
+  border: 2px solid #111318;
+  border-radius: 4px;
+  box-shadow: 3px 3px 0 #111318;
+}
+
+[data-skin='marker'] .qf-sel-btn.is-primary {
+  background: #1d3587;
+  border-radius: 3px;
+}
+
+/* ========================================================================== */
+/* Interactive Spatial Minimap (Bottom-Right)                                 */
+/* ========================================================================== */
+
+.qf-minimap {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 28;
+  width: 196px;
+  border-radius: 11px;
+  border: 1px solid var(--mcode-border-strong);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 22px rgba(22, 28, 45, 0.11);
+  overflow: hidden;
+  transition: bottom 150ms ease, width 150ms ease, box-shadow 150ms ease;
+}
+
+.qf-minimap.is-above-dock {
+  bottom: 136px;
+}
+
+.qf-minimap.is-collapsed {
+  width: auto;
+}
+
+.qf-minimap-head {
+  height: 26px;
+  padding: 0 8px 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--mcode-border);
+  background: rgba(247, 249, 253, 0.85);
+}
+
+.qf-minimap.is-collapsed .qf-minimap-head {
+  border-bottom: 0;
+}
+
+.qf-minimap-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--mcode-text-muted);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.qf-minimap-toggle {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--mcode-text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qf-minimap-toggle:hover,
+.qf-minimap-toggle:focus-visible {
+  background: var(--qf-indigo-soft);
+  color: var(--qf-indigo);
+}
+
+.qf-minimap-body {
+  padding: 5px;
+}
+
+.qf-minimap-body[hidden] {
+  display: none;
+}
+
+.qf-minimap-svg {
+  display: block;
+  width: 184px;
+  height: 116px;
+  border-radius: 6px;
+  background: var(--mcode-canvas);
+  cursor: grab;
+  touch-action: none;
+}
+
+.qf-minimap-svg:active {
+  cursor: grabbing;
+}
+
+.qf-mm-edge {
+  stroke: var(--mcode-border-strong);
+  stroke-width: 1;
+  fill: none;
+}
+
+.qf-mm-trunk {
+  fill: var(--qf-indigo);
+  opacity: 0.85;
+}
+
+.qf-mm-branch {
+  fill: var(--qf-violet);
+  opacity: 0.62;
+}
+
+.qf-mm-branch.is-selected {
+  fill: #08a652;
+  stroke: #111318;
+  stroke-width: 1.4;
+  opacity: 1;
+}
+
+.qf-mm-viewport {
+  fill: rgba(29, 78, 216, 0.1);
+  stroke: var(--qf-indigo);
+  stroke-width: 1.4;
+}
+
+[data-skin='marker'] .qf-minimap {
+  border: 2px solid #111318;
+  border-radius: 4px;
+  box-shadow: 3px 3px 0 #111318;
+  background: #ffffff;
+}
+
+[data-skin='marker'] .qf-minimap-svg {
+  background: #dce6f7;
+  border-radius: 2px;
+}
+
+@media (max-width: 900px) {
+  .qf-minimap {
+    display: none;
+  }
+}

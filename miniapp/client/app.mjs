@@ -153,6 +153,13 @@ const els = {
   mergeChipsList: /** @type {HTMLElement} */ (document.getElementById('mergeChipsList')),
   mergeDockForm: /** @type {HTMLFormElement} */ (document.getElementById('mergeDockForm')),
   mergeQuestionInput: /** @type {HTMLInputElement} */ (document.getElementById('mergeQuestionInput')),
+  selectionAskPopover: /** @type {HTMLElement} */ (document.getElementById('selectionAskPopover')),
+  btnSelAskDirect: /** @type {HTMLButtonElement} */ (document.getElementById('btnSelAskDirect')),
+  btnSelAskCustom: /** @type {HTMLButtonElement} */ (document.getElementById('btnSelAskCustom')),
+  canvasMinimap: /** @type {HTMLElement} */ (document.getElementById('canvasMinimap')),
+  btnToggleMinimap: /** @type {HTMLButtonElement} */ (document.getElementById('btnToggleMinimap')),
+  minimapBody: /** @type {HTMLElement} */ (document.getElementById('minimapBody')),
+  minimapSvg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ (document.getElementById('minimapSvg'))),
   btnShareBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnShareBoard')),
   shareModal: /** @type {HTMLElement} */ (document.getElementById('shareModal')),
   shareState: /** @type {HTMLElement} */ (document.getElementById('shareState')),
@@ -504,6 +511,8 @@ function applyViewportTransform() {
   const gridPx = Math.max(12, Math.round(24 * vp.k));
   els.viewport.style.backgroundSize = `${gridPx}px ${gridPx}px`;
   els.viewport.style.backgroundPosition = `${Math.round(vp.x)}px ${Math.round(vp.y)}px`;
+  hideSelectionAskPopover();
+  scheduleMinimapRender();
 }
 
 function scheduleViewportSave(immediate = false) {
@@ -1268,6 +1277,7 @@ function applyLayoutAndEdges() {
     }
   }
   els.edgesGroup.innerHTML = svgParts.join('');
+  scheduleMinimapRender();
 }
 
 /**
@@ -1372,6 +1382,7 @@ function syncMergeUiAndComposer() {
 
   // Quick "Select all branches of latest trunk" button
   els.btnSelectLatestBranches.hidden = latestTrunkBranches.length === 0 || count > 0;
+  scheduleMinimapRender();
   if (latestTrunkBranches.length > 0) {
     els.btnSelectLatestBranches.textContent = `一键带上本节全部 ${latestTrunkBranches.length} 个追问`;
   }
@@ -2735,11 +2746,327 @@ function isEditableElement(target) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Highlight-to-Ask Floating Selection Popover                                */
+/* -------------------------------------------------------------------------- */
+
+/** @type {{ nodeId: string, text: string } | null} */
+let pendingSelectionAsk = null;
+
+function hideSelectionAskPopover() {
+  pendingSelectionAsk = null;
+  if (els.selectionAskPopover && !els.selectionAskPopover.hidden) {
+    els.selectionAskPopover.hidden = true;
+  }
+}
+
+function updateSelectionAskPopover() {
+  if (!state.board || state.viewMode === 'columns' || !els.selectionAskPopover) {
+    hideSelectionAskPopover();
+    return;
+  }
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+    hideSelectionAskPopover();
+    return;
+  }
+  const text = sel.toString().replace(/\s+/g, ' ').trim();
+  if (text.length < 2 || text.length > 180) {
+    hideSelectionAskPopover();
+    return;
+  }
+
+  const getAnswerEl = (n) => {
+    const el = n instanceof Element ? n : n?.parentElement;
+    return el ? el.closest('.qf-card-answer') : null;
+  };
+  const startAnswer = getAnswerEl(sel.anchorNode);
+  const endAnswer = getAnswerEl(sel.focusNode);
+  if (!startAnswer || startAnswer !== endAnswer) {
+    hideSelectionAskPopover();
+    return;
+  }
+  const cardEl = startAnswer.closest('.qf-card[data-node-id]');
+  const nodeId = cardEl?.getAttribute('data-node-id');
+  if (!nodeId) {
+    hideSelectionAskPopover();
+    return;
+  }
+
+  const rangeRect = sel.getRangeAt(0).getBoundingClientRect();
+  if (!rangeRect || (rangeRect.width === 0 && rangeRect.height === 0)) {
+    hideSelectionAskPopover();
+    return;
+  }
+  const vpRect = els.viewport.getBoundingClientRect();
+  const rawLeft = rangeRect.left + rangeRect.width / 2 - vpRect.left;
+  const rawTop = rangeRect.top - vpRect.top - 10;
+  const flipBelow = rawTop < 48;
+  const clampedLeft = Math.max(96, Math.min(vpRect.width - 96, rawLeft));
+  const finalTop = flipBelow
+    ? Math.min(vpRect.height - 44, rangeRect.bottom - vpRect.top + 10)
+    : Math.min(vpRect.height - 20, rawTop);
+
+  pendingSelectionAsk = { nodeId, text };
+  els.selectionAskPopover.classList.toggle('is-below', flipBelow);
+  els.selectionAskPopover.style.left = `${Math.round(clampedLeft)}px`;
+  els.selectionAskPopover.style.top = `${Math.round(finalTop)}px`;
+  els.selectionAskPopover.hidden = false;
+}
+
+function bindSelectionAskPopover() {
+  if (!els.selectionAskPopover) return;
+
+  // Prevent pointerdown on the popover from clearing browser selection or starting canvas pan
+  els.selectionAskPopover.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  els.selectionAskPopover.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+
+  document.addEventListener('mouseup', () => {
+    setTimeout(updateSelectionAskPopover, 0);
+  });
+  document.addEventListener('keyup', (e) => {
+    if (e.key === 'Escape') {
+      hideSelectionAskPopover();
+      return;
+    }
+    if (e.shiftKey || e.key.startsWith('Arrow')) {
+      setTimeout(updateSelectionAskPopover, 0);
+    }
+  });
+  document.addEventListener('pointerdown', (e) => {
+    const target = /** @type {Node | null} */ (e.target);
+    if (target && els.selectionAskPopover.contains(target)) return;
+    hideSelectionAskPopover();
+  });
+
+  els.btnSelAskDirect.addEventListener('click', async () => {
+    if (!pendingSelectionAsk) return;
+    const { nodeId, text } = pendingSelectionAsk;
+    const anchor = text.length > 26 ? `${text.slice(0, 26)}…` : text;
+    hideSelectionAskPopover();
+    window.getSelection()?.removeAllRanges();
+    state.forkDrafts.set(nodeId, { anchorKeypoint: anchor, text: '' });
+    await submitBranchFork(nodeId, `请结合上文，深入解释一下「${text}」的具体含义与关键点？`);
+  });
+
+  els.btnSelAskCustom.addEventListener('click', () => {
+    if (!pendingSelectionAsk || !state.board) return;
+    const { nodeId, text } = pendingSelectionAsk;
+    const anchor = text.length > 26 ? `${text.slice(0, 26)}…` : text;
+    hideSelectionAskPopover();
+    window.getSelection()?.removeAllRanges();
+    state.forkDrafts.set(nodeId, { anchorKeypoint: anchor, text: '' });
+    const node = state.board.nodes.find((n) => n.id === nodeId);
+    if (node) updateCardElement(node);
+    const cardEl = cardElements.get(nodeId);
+    const inputEl = /** @type {HTMLInputElement | null} */ (cardEl?.querySelector('.qf-fork-input'));
+    if (inputEl) {
+      inputEl.placeholder = `围绕「${anchor}」输入你的追问…`;
+      inputEl.focus();
+    }
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Interactive Spatial Minimap (Bottom-Right)                                 */
+/* -------------------------------------------------------------------------- */
+
+const MINIMAP_W = 184;
+const MINIMAP_H = 116;
+let minimapRafId = 0;
+let minimapCollapsed = false;
+let minimapDragging = false;
+/** @type {{ minX: number, minY: number, scale: number, padX: number, padY: number } | null} */
+let minimapTransform = null;
+
+function scheduleMinimapRender() {
+  if (minimapRafId || !els.canvasMinimap) return;
+  minimapRafId = requestAnimationFrame(() => {
+    minimapRafId = 0;
+    renderMinimap();
+  });
+}
+
+function renderMinimap() {
+  if (!els.canvasMinimap || !els.minimapSvg) return;
+  const shouldHide = !state.board || state.viewMode === 'columns';
+  els.canvasMinimap.hidden = shouldHide;
+  if (shouldHide) return;
+
+  els.canvasMinimap.classList.toggle('is-above-dock', !els.mergeDock.hidden);
+  els.canvasMinimap.classList.toggle('is-collapsed', minimapCollapsed);
+  els.minimapBody.hidden = minimapCollapsed;
+  els.btnToggleMinimap.textContent = minimapCollapsed ? '+' : '−';
+  if (minimapCollapsed) return;
+
+  const boxes = state.layout?.boxes;
+  const nodes = state.board.nodes || [];
+  const vp = getViewport();
+  const vpRect = els.viewport.getBoundingClientRect();
+  const viewW = vpRect.width || 1000;
+  const viewH = vpRect.height || 700;
+
+  const visLeft = -vp.x / vp.k;
+  const visTop = -vp.y / vp.k;
+  const visWidth = viewW / vp.k;
+  const visHeight = viewH / vp.k;
+
+  let tf = minimapTransform;
+  if (!minimapDragging || !tf) {
+    let minX = visLeft;
+    let minY = visTop;
+    let maxX = visLeft + visWidth;
+    let maxY = visTop + visHeight;
+
+    if (boxes && boxes.size > 0) {
+      for (const box of boxes.values()) {
+        if (box.x < minX) minX = box.x;
+        if (box.y < minY) minY = box.y;
+        if (box.x + box.width > maxX) maxX = box.x + box.width;
+        if (box.y + box.height > maxY) maxY = box.y + box.height;
+      }
+    }
+
+    const margin = 120;
+    minX -= margin;
+    minY -= margin;
+    maxX += margin;
+    maxY += margin;
+
+    const spanX = Math.max(1, maxX - minX);
+    const spanY = Math.max(1, maxY - minY);
+    const scale = Math.min((MINIMAP_W - 12) / spanX, (MINIMAP_H - 12) / spanY);
+    const padX = (MINIMAP_W - spanX * scale) / 2;
+    const padY = (MINIMAP_H - spanY * scale) / 2;
+    tf = { minX, minY, scale, padX, padY };
+    minimapTransform = tf;
+  }
+
+  const { minX, minY, scale, padX, padY } = tf;
+
+  const toX = (wx) => padX + (wx - minX) * scale;
+  const toY = (wy) => padY + (wy - minY) * scale;
+
+  const parts = [];
+
+  if (boxes) {
+    for (const node of nodes) {
+      if (!node.parentId) continue;
+      const pBox = boxes.get(node.parentId);
+      const cBox = boxes.get(node.id);
+      if (!pBox || !cBox) continue;
+      parts.push(
+        `<line class="qf-mm-edge" x1="${toX(pBox.x + pBox.width / 2).toFixed(1)}" y1="${toY(pBox.y + pBox.height / 2).toFixed(1)}" x2="${toX(cBox.x + cBox.width / 2).toFixed(1)}" y2="${toY(cBox.y + cBox.height / 2).toFixed(1)}" />`,
+      );
+    }
+
+    for (const node of nodes) {
+      const box = boxes.get(node.id);
+      if (!box) continue;
+      const x = toX(box.x);
+      const y = toY(box.y);
+      const w = Math.max(5, box.width * scale);
+      const h = Math.max(3.5, box.height * scale);
+      const cls =
+        node.kind === 'trunk'
+          ? 'qf-mm-trunk'
+          : state.selectedBranchIds.has(node.id)
+            ? 'qf-mm-branch is-selected'
+            : 'qf-mm-branch';
+      parts.push(
+        `<rect class="${cls}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.8" />`,
+      );
+    }
+  }
+
+  const vx = toX(visLeft);
+  const vy = toY(visTop);
+  const vw = Math.max(10, visWidth * scale);
+  const vh = Math.max(8, visHeight * scale);
+  parts.push(
+    `<rect class="qf-mm-viewport" x="${vx.toFixed(1)}" y="${vy.toFixed(1)}" width="${vw.toFixed(1)}" height="${vh.toFixed(1)}" rx="2.5" />`,
+  );
+
+  els.minimapSvg.innerHTML = parts.join('');
+}
+
+function bindMinimapEvents() {
+  if (!els.canvasMinimap || !els.minimapSvg) return;
+
+  els.canvasMinimap.addEventListener('pointerdown', (e) => e.stopPropagation());
+  els.canvasMinimap.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+
+  els.btnToggleMinimap.addEventListener('click', () => {
+    minimapCollapsed = !minimapCollapsed;
+    renderMinimap();
+  });
+
+  const panFromMinimapPointer = (clientX, clientY) => {
+    if (!minimapTransform) return;
+    const svgRect = els.minimapSvg.getBoundingClientRect();
+    if (!svgRect.width || !svgRect.height) return;
+    const sx = ((clientX - svgRect.left) / svgRect.width) * MINIMAP_W;
+    const sy = ((clientY - svgRect.top) / svgRect.height) * MINIMAP_H;
+    const wx = (sx - minimapTransform.padX) / minimapTransform.scale + minimapTransform.minX;
+    const wy = (sy - minimapTransform.padY) / minimapTransform.scale + minimapTransform.minY;
+
+    const vp = getViewport();
+    const vpRect = els.viewport.getBoundingClientRect();
+    vp.x = Math.round(vpRect.width / 2 - wx * vp.k);
+    vp.y = Math.round(vpRect.height / 2 - wy * vp.k);
+    applyViewportTransform();
+  };
+
+  els.minimapSvg.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    minimapDragging = true;
+    els.minimapSvg.setPointerCapture(e.pointerId);
+    panFromMinimapPointer(e.clientX, e.clientY);
+  });
+
+  els.minimapSvg.addEventListener('pointermove', (e) => {
+    if (!minimapDragging) return;
+    e.preventDefault();
+    panFromMinimapPointer(e.clientX, e.clientY);
+  });
+
+  const endMinimapDrag = (e) => {
+    if (!minimapDragging) return;
+    minimapDragging = false;
+    try {
+      els.minimapSvg.releasePointerCapture(e.pointerId);
+    } catch {}
+    scheduleMinimapRender();
+    scheduleViewportSave();
+  };
+  els.minimapSvg.addEventListener('pointerup', endMinimapDrag);
+  els.minimapSvg.addEventListener('pointercancel', endMinimapDrag);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isEditableElement(e.target)) return;
+    if (e.key === 'm' || e.key === 'M') {
+      minimapCollapsed = !minimapCollapsed;
+      renderMinimap();
+    }
+  });
+}
+
+/* -------------------------------------------------------------------------- */
 /* Bootstrap                                                                  */
 /* -------------------------------------------------------------------------- */
 
 async function bootstrap() {
   bindEvents();
+  bindSelectionAskPopover();
+  bindMinimapEvents();
   try {
     const [rt, data] = await Promise.all([
       apiFetch('/api/runtime').catch(() => ({ mode: 'host' })),

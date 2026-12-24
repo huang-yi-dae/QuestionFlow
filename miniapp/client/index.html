@@ -359,6 +359,57 @@
               </button>
             </form>
           </section>
+
+          <!-- Highlight-to-Ask Floating Popover -->
+          <div
+            class="qf-selection-popover"
+            id="selectionAskPopover"
+            role="toolbar"
+            aria-label="划词追问"
+            hidden
+          >
+            <button
+              type="button"
+              class="qf-sel-btn is-primary"
+              id="btnSelAskDirect"
+              title="围绕选中内容一键发起旁路追问"
+            >
+              ✦ 追问选中
+            </button>
+            <button
+              type="button"
+              class="qf-sel-btn"
+              id="btnSelAskCustom"
+              title="将选中内容锚定到追问框并输入自定义问题"
+            >
+              自定义追问
+            </button>
+          </div>
+
+          <!-- Interactive Spatial Minimap (Bottom-Right) -->
+          <aside class="qf-minimap" id="canvasMinimap" aria-label="画布小地图">
+            <div class="qf-minimap-head">
+              <span class="qf-minimap-title">画布导览</span>
+              <button
+                type="button"
+                class="qf-minimap-toggle"
+                id="btnToggleMinimap"
+                title="折叠或展开小地图 (M)"
+                aria-label="折叠或展开小地图"
+              >
+                −
+              </button>
+            </div>
+            <div class="qf-minimap-body" id="minimapBody">
+              <svg
+                class="qf-minimap-svg"
+                id="minimapSvg"
+                viewBox="0 0 184 116"
+                role="img"
+                aria-label="节点分布缩略图"
+              ></svg>
+            </div>
+          </aside>
         </main>
       </div>
 
