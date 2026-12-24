@@ -528,6 +528,7 @@ export async function start(context) {
               ? n.keypoints.map((k) => String(k || '').trim()).filter(Boolean).slice(0, 32)
               : [],
             starred: Boolean(n.starred),
+            userNote: typeof n.userNote === 'string' ? n.userNote.trim().slice(0, 2000) : '',
             status: 'finished',
             errorText: null,
             modelUsed: typeof n.modelUsed === 'string' ? n.modelUsed.slice(0, 80) : '导入备份',
@@ -626,6 +627,9 @@ export async function start(context) {
               }
               if (typeof patch.starred === 'boolean') {
                 node.starred = patch.starred;
+              }
+              if (typeof patch.userNote === 'string') {
+                node.userNote = patch.userNote.trim().slice(0, 2000);
               }
               if (patch.offsetDelta && typeof patch.offsetDelta === 'object') {
                 const dx = Number(patch.offsetDelta.dx) || 0;

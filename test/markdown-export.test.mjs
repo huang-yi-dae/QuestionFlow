@@ -33,6 +33,7 @@ test('cleanAnswerForMarkdown converts <kp>, qf-ui and qf-widget into clean porta
 test('compileBoardToMarkdown emits YAML frontmatter and hierarchical trunk/branch/sub-branch headings', () => {
   const board = createStarterBoard(Date.parse('2026-12-24T08:00:00Z'));
   board.nodes[0].mergedSummary = '汇总了 <kp>调用栈帧</kp> 的生命周期。';
+  board.nodes[0].userNote = '期末必考：尾递归优化需要语言编译器支持。';
 
   const md = compileBoardToMarkdown(board);
   assert.ok(md.startsWith('---\n'));
@@ -41,6 +42,7 @@ test('compileBoardToMarkdown emits YAML frontmatter and hierarchical trunk/branc
   assert.ok(md.includes('branches: 3'));
   assert.ok(md.includes('## 主线 01 · 帮我讲讲什么是递归'));
   assert.ok(md.includes('> **并入本轮主线的分支认知摘要：**'));
+  assert.ok(md.includes('> 📝 **我的批注：** 期末必考：尾递归优化需要语言编译器支持。'));
   assert.ok(md.includes('### ↳ 旁路追问 [调用栈帧]：'));
   assert.ok(md.includes('#### ↳ 旁路追问 [返回地址]：'));
   assert.ok(!md.includes('<kp>'));

@@ -134,6 +134,8 @@ const els = {
   btnPushToHost: /** @type {HTMLButtonElement} */ (document.getElementById('btnPushToHost')),
   btnNewBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnNewBoard')),
   btnNewStarterBoard: /** @type {HTMLButtonElement} */ (document.getElementById('btnNewStarterBoard')),
+  boardSearchInput: /** @type {HTMLInputElement} */ (document.getElementById('boardSearchInput')),
+  btnClearBoardSearch: /** @type {HTMLButtonElement} */ (document.getElementById('btnClearBoardSearch')),
   boardList: /** @type {HTMLUListElement} */ (document.getElementById('boardList')),
   viewport: /** @type {HTMLElement} */ (document.getElementById('viewport')),
   toastBanner: /** @type {HTMLElement} */ (document.getElementById('toastBanner')),
@@ -823,6 +825,7 @@ function updateCardElement(node) {
       <div class="qf-card-question"></div>
       <div class="qf-card-merged-box" hidden></div>
       <div class="qf-card-answer"></div>
+      <div class="qf-card-note-slot" hidden></div>
       <div class="qf-card-status-slot"></div>
       <div class="qf-card-forkbar"></div>
       <div class="qf-card-side-actions" hidden></div>
@@ -891,8 +894,10 @@ function updateCardElement(node) {
   }
   if (node.answerRaw) {
     const isStarred = Boolean(node.starred);
+    const hasNote = Boolean(node.userNote && String(node.userNote).trim());
     tools.unshift(
       `<button type="button" class="qf-ghost-sm qf-star-btn${isStarred ? ' is-on' : ''}" data-action="toggle-star" aria-pressed="${isStarred ? 'true' : 'false'}" title="${isStarred ? '取消星标收藏' : '星标收藏此节点（Ctrl+K 优先展示）'}">${isStarred ? '★' : '☆'}</button>`,
+      `<button type="button" class="qf-ghost-sm" data-action="edit-note" title="${hasNote ? '编辑我的个人批注' : '给此卡片写下个人批注'}">${hasNote ? '批注●' : '批注'}</button>`,
       `<button type="button" class="qf-ghost-sm" data-action="copy-answer" title="复制本节回答（Markdown）">复制</button>`,
       `<button type="button" class="qf-ghost-sm" data-action="focus-read" title="沉浸式专注阅读本节">阅读</button>`,
     );
@@ -940,6 +945,19 @@ function updateCardElement(node) {
   // 4. Answer Markdown + `<kp>` chips + Intelligent UI hydration
   const ansEl = /** @type {HTMLElement} */ (el.querySelector('.qf-card-answer'));
   renderCardAnswerBody(ansEl, node);
+
+  // 4.5. Personal Note (Marginalia) Slot
+  const noteSlotEl = /** @type {HTMLElement | null} */ (el.querySelector('.qf-card-note-slot'));
+  if (noteSlotEl && !noteSlotEl.querySelector('.qf-card-note-editor')) {
+    const noteText = typeof node.userNote === 'string' ? node.userNote.trim() : '';
+    if (noteText) {
+      noteSlotEl.hidden = false;
+      noteSlotEl.innerHTML = `<button type="button" class="qf-card-note-box" data-action="edit-note" title="点击编辑个人批注"><span class="qf-card-note-label">📝 我的批注</span><span>${escapeHtml(noteText)}</span></button>`;
+    } else {
+      noteSlotEl.hidden = true;
+      noteSlotEl.innerHTML = '';
+    }
+  }
 
   // 5. Error / Permission / Retry Status Slot
   const statusEl = /** @type {HTMLElement} */ (el.querySelector('.qf-card-status-slot'));
@@ -1383,7 +1401,20 @@ function reconcileBoardDom() {
 
 function renderSidebarBoards() {
   const activeId = state.board?.id;
-  els.boardList.innerHTML = state.boards
+  const query = String(els.boardSearchInput?.value || '').trim().toLowerCase();
+  if (els.btnClearBoardSearch) {
+    els.btnClearBoardSearch.hidden = !query;
+  }
+  const filtered = query
+    ? state.boards.filter((b) => String(b.title || '未命名画布').toLowerCase().includes(query))
+    : state.boards;
+
+  if (filtered.length === 0) {
+    els.boardList.innerHTML = `<li class="qf-board-empty">${query ? '没有匹配的历史画布' : '暂无画布'}</li>`;
+    return;
+  }
+
+  els.boardList.innerHTML = filtered
     .map((b) => {
       const isAct = b.id === activeId ? ' is-active' : '';
       return `
@@ -2352,6 +2383,61 @@ function bindEvents() {
       }
       delete card.dataset.forceBranchMode;
       await submitBranchFork(nodeId);
+      return;
+    }
+
+    if (action === 'edit-note') {
+      const noteSlotEl = /** @type {HTMLElement | null} */ (card.querySelector('.qf-card-note-slot'));
+      if (!noteSlotEl) return;
+      if (noteSlotEl.querySelector('.qf-card-note-editor')) {
+        const ta = /** @type {HTMLTextAreaElement | null} */ (noteSlotEl.querySelector('.qf-card-note-textarea'));
+        ta?.focus();
+        return;
+      }
+      noteSlotEl.hidden = false;
+      noteSlotEl.innerHTML = `
+        <div class="qf-card-note-editor">
+          <textarea class="qf-card-note-textarea" placeholder="写下你对这一节的理解、总结或待查事项…（Ctrl+Enter 保存）">${escapeHtml(node.userNote || '')}</textarea>
+          <div class="qf-card-note-actions">
+            <button type="button" class="qf-ghost-sm" data-note-cmd="cancel">取消</button>
+            <button type="button" class="qf-primary-btn" style="height:26px;font-size:12px;padding:0 10px" data-note-cmd="save">保存批注</button>
+          </div>
+        </div>
+      `;
+      const editorEl = /** @type {HTMLElement} */ (noteSlotEl.querySelector('.qf-card-note-editor'));
+      const ta = /** @type {HTMLTextAreaElement} */ (noteSlotEl.querySelector('.qf-card-note-textarea'));
+      editorEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+      const finishNote = async (shouldSave) => {
+        if (shouldSave) {
+          node.userNote = ta.value.trim().slice(0, 2000);
+          apiFetch(`/api/boards/${encodeURIComponent(state.board.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ nodeUpdates: [{ id: nodeId, userNote: node.userNote }] }),
+          }).catch(() => {});
+        }
+        editorEl.remove();
+        updateCardElement(node);
+      };
+
+      editorEl.addEventListener('click', (ev) => {
+        const cmdBtn = ev.target instanceof Element ? ev.target.closest('[data-note-cmd]') : null;
+        if (!cmdBtn) return;
+        ev.stopPropagation();
+        void finishNote(cmdBtn.getAttribute('data-note-cmd') === 'save');
+      });
+      ta.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') {
+          ev.stopPropagation();
+          void finishNote(false);
+        } else if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          void finishNote(true);
+        }
+      });
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
       return;
     }
 
@@ -3465,7 +3551,8 @@ function bindCommandPalette() {
         const kps = Array.isArray(n.keypoints) ? n.keypoints.join(' · ') : '';
         const question = String(n.question || '').trim() || '(未命名节点)';
         const answerPreview = String(n.answerRaw || '').replace(/<\/?kp>/g, '').replace(/\s+/g, ' ').slice(0, 90);
-        const searchBlob = `${question} ${kps} ${answerPreview}`.toLowerCase();
+        const userNote = String(n.userNote || '').trim();
+        const searchBlob = `${question} ${kps} ${userNote} ${answerPreview}`.toLowerCase();
         if (!q || searchBlob.includes(q)) {
           nodeItems.push({
             id: `node_${n.id}`,
@@ -4129,6 +4216,16 @@ function bindStarterPromptPills() {
   });
 }
 
+function bindBoardSearch() {
+  if (!els.boardSearchInput) return;
+  els.boardSearchInput.addEventListener('input', () => renderSidebarBoards());
+  els.btnClearBoardSearch?.addEventListener('click', () => {
+    els.boardSearchInput.value = '';
+    renderSidebarBoards();
+    els.boardSearchInput.focus();
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /* Bootstrap                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -4143,6 +4240,7 @@ async function bootstrap() {
   bindFocusReader();
   bindShortcutsModal();
   bindStarterPromptPills();
+  bindBoardSearch();
   try {
     const [rt, data] = await Promise.all([
       apiFetch('/api/runtime').catch(() => ({ mode: 'host' })),

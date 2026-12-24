@@ -4614,6 +4614,129 @@ html.qf-case-html body.qf-case-page {
   font-weight: 700;
 }
 
+/* ========================================================================== */
+/* Sidebar History Instant Search & Card Personal Note (Marginalia)           */
+/* ========================================================================== */
+
+.qf-sidebar-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.qf-sidebar-search-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 28px 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--mcode-border-strong);
+  background: var(--mcode-surface);
+  color: var(--mcode-text);
+  font-size: 12.5px;
+}
+
+.qf-sidebar-search-input:focus {
+  outline: none;
+  border-color: var(--qf-indigo);
+}
+
+.qf-sidebar-search-clear {
+  position: absolute;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--mcode-text-subtle);
+  font-size: 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qf-sidebar-search-clear[hidden] {
+  display: none;
+}
+
+.qf-board-empty {
+  padding: 12px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--mcode-text-subtle);
+}
+
+.qf-card-note-slot {
+  margin-top: 8px;
+}
+
+.qf-card-note-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px dashed rgba(217, 119, 6, 0.45);
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 12.5px;
+  line-height: 1.55;
+  cursor: pointer;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.qf-card-note-box:hover {
+  border-color: #d97706;
+}
+
+.qf-card-note-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #b45309;
+  margin-bottom: 2px;
+}
+
+.qf-card-note-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--qf-indigo-border);
+  background: var(--mcode-surface-muted);
+}
+
+.qf-card-note-textarea {
+  width: 100%;
+  min-height: 58px;
+  padding: 6px 8px;
+  border: 1px solid var(--mcode-border);
+  border-radius: 6px;
+  background: var(--mcode-surface);
+  color: var(--mcode-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.qf-card-note-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+[data-skin='marker'] .qf-card-note-box {
+  border: 1.5px solid #111318;
+  border-radius: 4px;
+  background: #fff8cc;
+  color: #111318;
+}
+
 .qf-card.branch .qf-card-tools {
   gap: 2px;
 }

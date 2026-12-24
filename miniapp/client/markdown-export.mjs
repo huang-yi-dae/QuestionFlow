@@ -129,6 +129,9 @@ export function compileBoardToMarkdown(board) {
       if (ans) {
         lines.push(ans, '');
       }
+      if (typeof kid.userNote === 'string' && kid.userNote.trim()) {
+        lines.push(`> 📝 **我的批注：** ${kid.userNote.trim().replace(/\r?\n/g, '\n> ')}`, '');
+      }
       emitBranches(kid.id, depth + 1);
     }
   }
@@ -148,6 +151,9 @@ export function compileBoardToMarkdown(board) {
     const ans = cleanAnswerForMarkdown(trunk.answerRaw);
     if (ans) {
       lines.push(ans, '');
+    }
+    if (typeof trunk.userNote === 'string' && trunk.userNote.trim()) {
+      lines.push(`> 📝 **我的批注：** ${trunk.userNote.trim().replace(/\r?\n/g, '\n> ')}`, '');
     }
     emitBranches(trunk.id, 1);
   });
